@@ -35,6 +35,7 @@ src/fatigue_baseline/
 ├── config.py               FatigueConfig, filled from defaults.yaml; load_profile
 ├── defaults.yaml           every algorithm parameter and its default
 ├── bids.py                 find and read BIDS recordings
+├── simulate.py             synthetic EEG with known fatigue ground truth (tests + scripts)
 ├── pipeline/runner.py      run_pipeline: steps 1–7 in order, one recording
 ├── steps/
 │   ├── s1_preprocess.py    filter, reference, EOG regression, ROI, resample
@@ -50,10 +51,10 @@ src/fatigue_baseline/
 │   ├── dashboard.py        self-contained dashboard.html
 │   └── mne.py              BAD_* annotations, epoch metadata
 └── dashboard/              index.html + core.js (JS port of steps 4–7)
-tests/                      test_s1…test_s7 per step, test_runner, test_cli
+tests/                      test_s1…test_s7 per step, test_simulate, test_runner, test_cli
 ```
 
-Dependency flow is `cli → main → pipeline → steps → config`. Steps never import each other or anything above them, and `export` only reads results.
+Dependency flow is `cli → main → pipeline → steps → config`, with `main` also calling `export`. Steps never import each other or anything above them, the pipeline never imports `export`, and `export` only reads results.
 
 ## Install
 
@@ -158,4 +159,4 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest -q
 ```
 
-Each pipeline step has its own test file (`tests/test_s1_preprocess.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`tests/simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python scripts/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).
+Each pipeline step has its own test file (`tests/test_s1_preprocess.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fatigue_baseline/simulate.py`, sanity-checked in `test_simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python scripts/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).

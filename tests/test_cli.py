@@ -11,7 +11,7 @@ import pytest
 
 import fatigue_baseline as fb
 from fatigue_baseline.cli import main
-from simulate import simulate_session
+from fatigue_baseline.simulate import simulate_session
 
 ONSET_TOLERANCE_S = 90
 

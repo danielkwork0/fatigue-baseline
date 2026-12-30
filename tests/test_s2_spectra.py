@@ -4,7 +4,7 @@ import pytest
 
 from fatigue_baseline import FatigueConfig
 from fatigue_baseline.steps.s2_spectra import aperiodic_exponent, make_windows, window_psd
-from simulate import simulate_session
+from fatigue_baseline.simulate import simulate_session
 
 
 def test_window_grid_and_annotation_drops():

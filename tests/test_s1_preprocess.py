@@ -3,7 +3,7 @@ import numpy as np
 
 from fatigue_baseline import FatigueConfig
 from fatigue_baseline.steps.s1_preprocess import preprocess
-from simulate import simulate_session
+from fatigue_baseline.simulate import simulate_session
 
 
 def test_picks_good_roi_channels_and_resamples():

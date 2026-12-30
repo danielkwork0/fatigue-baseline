@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from fatigue_baseline import FatigueConfig, add_fatigue_metadata, estimate_personal_fatigue
-from simulate import simulate_session
+from fatigue_baseline.simulate import simulate_session
 
 ONSET_TOLERANCE_S = 90
 

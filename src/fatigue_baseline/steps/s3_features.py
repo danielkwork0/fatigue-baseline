@@ -13,7 +13,7 @@ def band_powers(freqs, psd, bands):
 
 
 def individual_alpha_frequency(freqs, psd, cfg):
-    fm = SpectralModel(aperiodic_mode="fixed", max_n_peaks=4, verbose=False)
+    fm = SpectralModel(aperiodic_mode="fixed", max_n_peaks=cfg.max_n_peaks, verbose=False)
     fm.fit(freqs, np.median(psd, axis=0), list(cfg.aperiodic_range))
     peaks = np.atleast_2d(fm.get_params("peak"))
     lo, hi = cfg.iaf_search_range

@@ -1,9 +1,11 @@
 import numpy as np
 import ruptures as rpt
 
+from ..config import MAD_TO_SD
+
 
 def detect_change_points(x, cfg):
-    sigma = np.median(np.abs(np.diff(x))) / 0.6745 / np.sqrt(2)
+    sigma = MAD_TO_SD * np.median(np.abs(np.diff(x))) / np.sqrt(2)
     min_size = max(2, int(cfg.min_segment_s / cfg.step_s))
     algo = rpt.Pelt(model="l2", min_size=min_size).fit(x.reshape(-1, 1))
     breakpoints = algo.predict(pen=cfg.penalty_scale * np.log(len(x)) * sigma**2)

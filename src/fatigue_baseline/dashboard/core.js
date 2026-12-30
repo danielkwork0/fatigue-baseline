@@ -47,7 +47,7 @@ function pelt(x, pen, minSize, jump = 5) {
 
 function segmentLabels(x, cfg) {
   const diffs = x.slice(1).map((v, i) => Math.abs(v - x[i]));
-  const sigma = median(diffs) / 0.6745 / Math.SQRT2;
+  const sigma = MAD_TO_SD * median(diffs) / Math.SQRT2;
   const minSize = Math.max(2, Math.floor(cfg.minSegmentS / cfg.stepS));
   const bkps = pelt(x, cfg.penaltyScale * Math.log(x.length) * sigma * sigma, minSize);
   const seg = new Int32Array(x.length);

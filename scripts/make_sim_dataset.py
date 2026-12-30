@@ -6,6 +6,8 @@ import mne_bids
 import numpy as np
 import pandas as pd
 
+from fatigue_baseline.simulate import CHUNK_S, add_artifact_bursts, colored_noise, drowsiness, eeg_chunk
+
 RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "01_raw"
 BIDS_ROOT = RAW_DIR / "sim"
 MEAS_DATE = 1_735_000_000
@@ -17,9 +19,6 @@ EOG = ["HEOG", "VEOG"]
 POSTERIOR = {"P7", "P3", "Pz", "P4", "P8", "PO3", "POz", "PO4", "O1", "Oz", "O2"}
 FRONTAL = {"Fp1", "Fp2", "F7", "F3", "Fz", "F4", "F8"}
 
-CHUNK_S = 10
-EPISODE_RAMP_S = 120
-EPISODE_PEAK = 0.8
 LINE_FREQ = 50
 
 # Ground truth per recording. onset_min=None means the subject never tires.
@@ -42,27 +41,6 @@ RECORDINGS = [
     dict(subject="07", session=None, duration_min=40, sfreq=250, onset_min=20, seed=18, eog_gain=3.0,
          note="strong slow eye movements while drowsy (EOG regression matters)"),
 ]
-
-
-def colored_noise(n, sfreq, exponent, rng):
-    freqs = np.fft.rfftfreq(n, 1 / sfreq)
-    amp = np.zeros_like(freqs)
-    amp[1:] = freqs[1:] ** (-exponent / 2)
-    x = np.fft.irfft(amp * np.exp(2j * np.pi * rng.random(len(freqs))), n)
-    return x / x.std()
-
-
-def drowsiness(t, duration, warmup_min, onset_min, episodes):
-    level = np.zeros_like(t)
-    if warmup_min:
-        level += np.clip(1 - t / (warmup_min * 60), 0, 1)
-    for start_min, end_min in episodes:
-        rise = np.clip((t - start_min * 60) / EPISODE_RAMP_S, 0, 1)
-        fall = np.clip((end_min * 60 - t) / EPISODE_RAMP_S, 0, 1)
-        level += EPISODE_PEAK * np.minimum(rise, fall)
-    if onset_min is not None:
-        level += np.clip((t - onset_min * 60) / (duration - onset_min * 60), 0, 1)
-    return np.clip(level, 0, 1)
 
 
 def eye_signals(drowsy, sfreq, rng, gain):
@@ -104,14 +82,8 @@ def simulate(rec):
         sig = np.empty(n)
         for start in range(0, n, chunk):
             stop = min(start + chunk, n)
-            d = drowsy[start:stop].mean()
-            tt = t[start:stop]
-            f_alpha = 10.0 - 1.0 * d + rng.normal(0, 0.2)
-            bg = colored_noise(stop - start, sfreq, 1.3 + 0.8 * d, rng)
-            theta = th_w * (0.3 + 1.0 * d) * np.sin(2 * np.pi * rng.uniform(5, 7) * tt + rng.uniform(0, 2 * np.pi))
-            alpha = a_w * alpha_gain * (0.6 + 1.4 * d) * np.sin(2 * np.pi * f_alpha * tt + rng.uniform(0, 2 * np.pi))
-            beta = (0.6 - 0.35 * d) * np.sin(2 * np.pi * rng.uniform(18, 22) * tt + rng.uniform(0, 2 * np.pi))
-            sig[start:stop] = bg + theta + alpha + beta
+            sig[start:stop] = eeg_chunk(t[start:stop], drowsy[start:stop].mean(), sfreq, rng, alpha_gain=alpha_gain,
+                                        jitter=True, theta_weight=th_w, alpha_weight=a_w)
         data[ch] = gain * 10e-6 * sig
 
     heog, veog = eye_signals(drowsy, sfreq, rng, rec.get("eog_gain", 1.0))
@@ -124,12 +96,7 @@ def simulate(rec):
 
     data += 2e-6 * np.sin(2 * np.pi * LINE_FREQ * t)
 
-    for start in range(0, n, chunk):
-        if rng.random() < rec.get("artifact_rate", 0.0):
-            width = int(rng.uniform(0.2, 0.6) * sfreq)
-            pos = start + rng.integers(0, max(1, chunk - width))
-            chans = rng.choice(len(EEG), size=2, replace=False)
-            data[chans, pos:pos + width] += rng.uniform(200e-6, 400e-6) * np.hanning(width)
+    add_artifact_bursts(data[:len(EEG)], sfreq, chunk, rec.get("artifact_rate", 0.0), rng)
 
     for onset, dur in rec.get("bad_spans", []):
         a, b = int(onset * sfreq), int((onset + dur) * sfreq)

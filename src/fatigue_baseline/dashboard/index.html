@@ -88,13 +88,6 @@
   .seg button[aria-pressed=true] { background: var(--baseline); color: #fff; }
   input[type=range] { width: 130px; accent-color: var(--baseline); }
   .tb-right { margin-left: auto; color: var(--muted); }
-  .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--ink-2); }
-  .switch input { appearance: none; width: 28px; height: 16px; margin: 0; border-radius: 999px; background: var(--axis); position: relative; cursor: pointer; transition: background .15s; }
-  .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .15s; }
-  .switch input:checked { background: var(--baseline); }
-  .switch input:checked::after { transform: translateX(12px); }
-  .switch input:focus-visible { outline: 2px solid var(--baseline); outline-offset: 2px; }
-  .switch b { color: var(--ink); font-weight: 600; }
 
   .app { display: grid; grid-template-columns: 250px 1fr; min-height: 0; }
   aside { border-right: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; min-height: 0; }
@@ -196,11 +189,6 @@
     <input type="range" id="z" min="1" max="4" step="0.5">
     <b id="v-z"></b>
   </div>
-  <span class="tb-sep"></span>
-  <label class="switch" id="cleanup-label" title="Drops windows with artifacts and windows flagged groggy or tired. In MNE: reject_by_annotation=True on BAD_fatigue / BAD_warmup from *_annot.tsv.">
-    <input type="checkbox" id="cleanup" role="switch">
-    <span>Drop bad trials <b id="kept"></b></span>
-  </label>
   <span class="tb-right" id="tb-right"></span>
 </div>
 
@@ -241,7 +229,6 @@
       <div class="inspector-head">
         <b id="tr-title"></b>
         <span class="pill" id="tr-state"></span>
-        <span class="pill" id="tr-keep"></span>
         <span style="color:var(--ink-2)" id="tr-meta"></span>
         <div class="nav">
           <button id="tr-prev">‹ Prev trial</button>
@@ -262,7 +249,7 @@
 <script>
 const SVG_NS = "http://www.w3.org/2000/svg";
 const STATE_LABEL = { alert: "alert", warmup: "groggy start", fatigued: "tired" };
-const DROP_COLOR = { artifact: "var(--muted)", "groggy start": "var(--warmup)", tired: "var(--fatigued)" };
+const STRIP_COLOR = { warmup: "var(--warmup)", fatigued: "var(--fatigued)" };
 let COHORT, SUBJECTS;
 let state;
 
@@ -280,13 +267,6 @@ function trace(subj) {
     traceCache[subj.id] = Float32Array.from(new Int16Array(bytes.buffer), v => v * COHORT.traceUvPerUnit);
   }
   return traceCache[subj.id];
-}
-
-function dropReason(r, i) {
-  if (!r.valid[i]) return "artifact";
-  if (r.state[i] === "warmup") return "groggy start";
-  if (r.state[i] === "fatigued") return "tired";
-  return null;
 }
 
 function fmtEpisodes(eps, duration) {
@@ -384,17 +364,7 @@ function drawStats(subj, r) {
     stat(box, "1/f check", p.slopePassed ? "confirmed" : "not confirmed",
       `baseline ${fmtNum(p.baselineExponent, 2)} vs rest ${fmtNum(p.restExponent, 2)} · p ${p.slopeP < 0.001 ? "< 0.001" : fmtNum(p.slopeP, 3)}`, p.slopePassed);
   }
-  const n = subj.t.length;
-  const counts = { artifact: 0, "groggy start": 0, tired: 0 };
-  for (let i = 0; i < n; i++) { const d = dropReason(r, i); if (d) counts[d]++; }
-  const dropped = counts.artifact + counts["groggy start"] + counts.tired;
-  $("kept").textContent = state.cleanup ? `${n - dropped}/${n}` : "";
-  if (state.cleanup) {
-    const parts = Object.entries(counts).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`);
-    stat(box, "Trials kept", `${n - dropped} / ${n}`, parts.join(" · ") || "nothing dropped");
-  } else {
-    stat(box, "Usable windows", `${p.validPct.toFixed(0)}%`, `${n} × ${COHORT.windowS} s · ${p.baselineWindows} in baseline`);
-  }
+  stat(box, "Usable windows", `${p.validPct.toFixed(0)}%`, `${subj.t.length} × ${COHORT.windowS} s · ${p.baselineWindows} in baseline`);
 }
 
 function drawChart(subj, r) {
@@ -459,17 +429,8 @@ function drawChart(subj, r) {
   el("svg:line", { x1: m.l, x2: W - m.r, y1: ye(p.baselineExponent), y2: ye(p.baselineExponent), stroke: "var(--baseline)", "stroke-width": 1.5, "stroke-dasharray": "4 3" }, svg);
   el("svg:text", { x: W - m.r - 4, y: ye(p.baselineExponent) - 5, "text-anchor": "end", fill: "var(--baseline)", "font-size": 11, "font-weight": 600, text: `baseline median ${p.baselineExponent.toFixed(2)}`, ...halo }, svg);
 
-  if (state.cleanup) {
-    for (const [a0, a1] of runs(subj.t.map((_, i) => dropReason(r, i)), v => v !== null)) {
-      const x0 = winX(a0)[0], x1 = winX(a1)[1];
-      for (const l of [lanes.score, lanes.expo]) el("svg:rect", { x: x0, y: l.y0, width: x1 - x0, height: l.y1 - l.y0, fill: "var(--raised)", opacity: 0.6 }, svg);
-    }
-  }
-
-  const stripKey = state.cleanup
-    ? [["kept", "var(--baseline)"], ["groggy", "var(--warmup)"], ["tired", "var(--fatigued)"], ["artifact", "var(--muted)"]]
-    : [["alert", "var(--axis)"], ["baseline", "var(--baseline)"], ["groggy", "var(--warmup)"], ["tired", "var(--fatigued)"], ["artifact", "var(--muted)"]];
-  el("svg:text", { x: m.l, y: lanes.strip.y0 - 8, fill: "var(--ink)", "font-size": 12, "font-weight": 600, text: state.cleanup ? "Trials kept" : "Trial state" }, svg);
+  const stripKey = [["alert", "var(--axis)"], ["baseline", "var(--baseline)"], ["groggy", "var(--warmup)"], ["tired", "var(--fatigued)"], ["artifact", "var(--muted)"]];
+  el("svg:text", { x: m.l, y: lanes.strip.y0 - 8, fill: "var(--ink)", "font-size": 12, "font-weight": 600, text: "Trial state" }, svg);
   let kx = m.l + 84;
   for (const [label, color] of stripKey) {
     el("svg:rect", { x: kx, y: lanes.strip.y0 - 17, width: 9, height: 9, rx: 2, fill: color }, svg);
@@ -477,9 +438,8 @@ function drawChart(subj, r) {
     kx += 13 + label.length * 6.2 + 14;
   }
   t.forEach((_, i) => {
-    const d = dropReason(r, i);
     const [x0, x1] = winX(i);
-    const fill = d ? DROP_COLOR[d] : state.cleanup || r.isBaseline[i] ? "var(--baseline)" : "var(--axis)";
+    const fill = !r.valid[i] ? "var(--muted)" : STRIP_COLOR[r.state[i]] || (r.isBaseline[i] ? "var(--baseline)" : "var(--axis)");
     el("svg:rect", { x: x0, y: lanes.strip.y0, width: x1 - x0 + 0.3, height: lanes.strip.y1 - lanes.strip.y0, fill }, svg);
   });
 
@@ -509,7 +469,6 @@ function drawChart(subj, r) {
     const row = (v, l) => { const d = el("div", {}, tip); el("span", { class: "tv", text: v + " " }, d); el("span", { class: "tl", text: l }, d); };
     row(Number.isFinite(r.smoothedZ[i]) ? r.smoothedZ[i].toFixed(1) : "—", "fatigue score");
     row(r.valid[i] ? subj.exponent[i].toFixed(2) : "—", "1/f exponent");
-    if (state.cleanup) row(dropReason(r, i) ? "dropped" : "kept", dropReason(r, i) || "");
     tip.style.display = "block";
     const bb = box.getBoundingClientRect();
     const cx = ev.clientX - bb.left, cy = ev.clientY - bb.top;
@@ -547,14 +506,10 @@ function drawInspector(subj, r) {
     state.trial = firstTired >= 0 ? Math.min(n - 1, firstTired + 24) : Math.floor(n / 2);
   }
   const i = state.trial;
-  const d = dropReason(r, i);
   $("tr-title").textContent = `Trial ${i + 1} of ${n}`;
   const st = $("tr-state");
   st.textContent = STATE_LABEL[r.state[i]] + (r.isBaseline[i] ? " · baseline" : "");
   st.style.borderColor = r.state[i] === "fatigued" ? "var(--fatigued)" : r.state[i] === "warmup" ? "var(--warmup)" : "var(--baseline)";
-  const kp = $("tr-keep");
-  kp.textContent = d ? `dropped · ${d}` : "kept";
-  kp.style.display = state.cleanup ? "" : "none";
   $("tr-meta").textContent = `${fmtMin(subj.t[i] - COHORT.windowS / 2)}–${fmtMin(subj.t[i] + COHORT.windowS / 2)} min · score ${fmtNum(r.z[i], 1)} · 1/f ${fmtNum(subj.exponent[i], 2)} · ${subj.ptp[i] == null ? "rejected by annotation" : subj.ptp[i].toFixed(0) + " µV p2p"}`;
   $("tr-cap").textContent = `This trial · ${subj.traceChannel}`;
   const color = r.state[i] === "fatigued" ? "var(--fatigued)" : r.state[i] === "warmup" ? "var(--warmup)" : "var(--line)";
@@ -709,12 +664,10 @@ function render() {
   const results = SUBJECTS.map(analyze);
   $("z").value = state.z;
   $("v-z").textContent = state.z.toFixed(1);
-  $("cleanup").checked = state.cleanup;
   const onOverview = state.selected === OVERVIEW;
   $("overview").hidden = !onOverview;
   $("recording").hidden = onOverview;
   $("nav-overview").setAttribute("aria-selected", onOverview);
-  $("cleanup-label").style.visibility = onOverview ? "hidden" : "";
   if (onOverview) {
     drawSidebar(results);
     drawOverview(results);
@@ -742,7 +695,6 @@ function select(id) {
   document.querySelector("main").scrollTop = 0;
 }
 
-$("cleanup").addEventListener("change", e => { state.cleanup = e.target.checked; render(); });
 $("z").addEventListener("input", e => { state.z = Number(e.target.value); render(); });
 $("tr-prev").addEventListener("click", () => { state.trial = Math.max(0, state.trial - 1); render(); });
 $("tr-next").addEventListener("click", () => { state.trial = state.trial + 1; render(); });
@@ -768,13 +720,12 @@ document.addEventListener("keydown", e => {
 COHORT = JSON.parse($("cohort").textContent);
 SUBJECTS = COHORT.subjects;
 {
-  state = { z: COHORT.config.zThreshold, selected: OVERVIEW, cleanup: false, trial: null, sort: ["recording", 1] };
+  state = { z: COHORT.config.zThreshold, selected: OVERVIEW, trial: null, sort: ["recording", 1] };
   const fromHash = decodeURIComponent(location.hash.slice(1));
   if (SUBJECTS.some(s => s.id === fromHash)) state.selected = fromHash;
   document.title = `${COHORT.dataset || "Cohort"} · Fatigue Baseline`;
   drawFailed();
   $("tb-right").textContent = `${SUBJECTS.length} recording${SUBJECTS.length === 1 ? "" : "s"} · ${COHORT.windowS} s windows`;
-  $("cleanup-label").title = $("cleanup-label").title.replace("artifacts", `artifacts (peak-to-peak > ${COHORT.config.rejectUv} µV)`);
   select(state.selected);
 }
 </script>

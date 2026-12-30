@@ -1,19 +1,12 @@
 import numpy as np
 import pandas as pd
 
-from ..config import FatigueConfig
-from ..export.mne import make_annotations
 from ..steps import s1_preprocess, s2_spectra, s3_features, s4_segment, s5_baseline, s6_classify, s7_validate
 
 
 def _rolling_median(values, valid, n):
     series = pd.Series(np.where(valid, values, np.nan))
     return series.rolling(n, center=True, min_periods=1).median().to_numpy()
-
-
-def estimate_personal_fatigue(raw, cfg=None):
-    _, trajectory, profile, annotations = run_pipeline(raw, cfg or FatigueConfig())
-    return trajectory, profile, annotations
 
 
 def run_pipeline(raw, cfg):
@@ -92,4 +85,4 @@ def run_pipeline(raw, cfg):
         **s7_validate.slope_sanity_check(exponent[valid], is_baseline[valid], cfg),
     }
 
-    return clean, trajectory, profile, make_annotations(trajectory, raw, cfg)
+    return clean, trajectory, profile

@@ -1,11 +1,7 @@
-import sys
-from pathlib import Path
-
 import mne_bids
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent))
-from simulate import simulate_session  # noqa: E402
+from fatigue_baseline.simulate import simulate_session
 
 MEAS_DATE = 1_700_000_000
 BIDS_SUBJECTS = {"01": {"onset_min": 12, "seed": 1}, "02": {"onset_min": None, "seed": 2}}

@@ -24,15 +24,15 @@ data/01_raw/<dataset> (BIDS), or mne.io.Raw objects
 ## 0. Entry points
 
 - **Shell:** console script `fatigue-baseline` → `cli:main` (`cli.py:31`), also `python -m fatigue_baseline`. Builds a run profile (step 1) and hands it to `main.run_experiment`.
-- **Python, from a profile:** `fb.run_experiment(path_or_profile)` (`main.py:152`) = `run` → `save` → `dashboard`; returns `(results, out_dir, dashboard_path)`, with `dashboard_path = None` when every recording failed.
-- **Python, direct:** `fb.run(source, subjects=, sessions=, tasks=, config=, verbose=)` (`main.py:131`) → `Results`. `fb.analyze(raw)` (`main.py:107`) processes one recording; `fb.estimate_personal_fatigue(raw)` (`pipeline/runner.py:14`) is the bare pipeline.
+- **Python, from a profile:** `fb.run_experiment(path_or_profile)` (`main.py:159`) = `run` → `save` → `dashboard`; returns `(results, out_dir, dashboard_path)`, with `dashboard_path = None` when every recording failed.
+- **Python, direct:** `fb.run(source, subjects=, sessions=, tasks=, config=, verbose=)` (`main.py:138`) → `Results`. `fb.analyze(raw)` (`main.py:113`) processes one recording; `fb.estimate_personal_fatigue(raw)` (`main.py:107`) is the bare pipeline plus annotations.
 
 ## 1. Configuration — `defaults.yaml`, run profile, `FatigueConfig` (`config.py:30`)
 
 Three layers, later wins:
 
 1. **`src/fatigue_baseline/defaults.yaml`**: every algorithm parameter. It's read once at import and becomes the `FatigueConfig` dataclass defaults. Lists become tuples.
-2. **Run profile** (`configs/default.yaml`, or `-c file`): `input`, `output`, `subjects`, `sessions`, `tasks`, and a `params:` block of overrides. `load_profile` (`config.py:56`) turns `params` into a `FatigueConfig`.
+2. **Run profile** (`configs/default.yaml`, or `-c file`): `input`, `output`, `subjects`, `sessions`, `tasks`, and a `params:` block of overrides. `load_profile` (`config.py:57`) turns `params` into a `FatigueConfig`.
 3. **CLI flags**: `cli._profile` (`cli.py:12`). A positional BIDS root replaces `input`, `-o` replaces `output`, `--subject/--session/--task` replace the filters, and the flags below replace params. `configs/default.yaml` is only used when no `-c` is given and it exists in the working directory. If no input is set anywhere, the CLI exits.
 
 In Python, pass `config=fb.FatigueConfig(...)` to `run`, or a profile path/dict to `run_experiment`.
@@ -51,28 +51,28 @@ Other CLI flags: `--subject/--session/--task` (filters), `-o` (output folder), `
 
 No flag (set them under `params:` or in `FatigueConfig`): 1–40 Hz filter, 250 Hz resample, 2 s Welch segments, 7-window smoothing, 60 s min segment, PELT penalty scale 3, 1/f fit range 2–40 Hz, slope check α = 0.05, IAF search 7–14 Hz, IAF band widths (θ 4 Hz, α ±2 Hz), fixed bands 4–8 / 8–13 / 13–30 Hz.
 
-## 2. Inputs — `main._inputs` (`main.py:115`)
+## 2. Inputs — `main._inputs` (`main.py:122`)
 
 `run` accepts three kinds of `source`:
 
 | Source | Recording ids | Subject / entities |
 |---|---|---|
-| BIDS root (`str` / `Path`) | `bids.recording_id` (`bids.py:19`), e.g. `sub-05_ses-01_task-sart` | from the BIDS path |
+| BIDS root (`str` / `Path`) | `bids.recording_id` (`bids.py:24`), e.g. `sub-05_ses-01_task-sart` | from the BIDS path |
 | `{"name": raw, ...}` | the dict keys | none |
 | a single `Raw`, or a list of them | `recording`, or `rec-01`, `rec-02`, … | none |
 
-For a BIDS root, `bids.find_recordings` (`bids.py:6`):
+For a BIDS root, `bids.find_recordings` (`bids.py:8`):
 - `mne_bids.find_matching_paths` with `datatype=eeg`, `suffix=eeg`, extensions `.vhdr .edf .bdf .set .fif .cnt .mff`, filtered by subjects/sessions/tasks.
 - Split FIF files: only `split-01` (or no split) is kept; MNE pulls in the rest.
 - Sorted by path string. Empty → `FileNotFoundError` (the CLI exits with the message).
-- `bids.entities` (`bids.py:23`) keeps ses/task/acq/run when present; they become summary columns and dashboard labels.
+- `bids.entities` (`bids.py:28`) keeps ses/task/acq/run when present; they become summary columns and dashboard labels.
 
-## 3. Per-recording loop — `main.run` (`main.py:131`)
+## 3. Per-recording loop — `main.run` (`main.py:138`)
 
 For each recording:
 
 1. Load lazily: `read_raw_bids` for BIDS (channel types, `bads`, and existing `BAD_*` annotations come from the sidecars), or the `Raw` as given.
-2. `main.analyze` (`main.py:107`): `run_pipeline(raw, cfg)` (`pipeline/runner.py:19`, steps 4–10 below), then the dashboard trace (step 13), then the annotation offset (`raw.first_time` when `meas_date` is set).
+2. `main.analyze` (`main.py:113`): `run_pipeline(raw, cfg)` (`pipeline/runner.py:12`, steps 4–10 below), then the dashboard trace (step 13), then the annotation offset (`raw.first_time` when `meas_date` is set).
 3. Result is a `RecordingResult` (`main.py:20`).
 4. Any exception → printed with a one-frame traceback when `verbose`, stored as a `RecordingResult` with `error` set (and duration if the raw loaded), loop continues. Nothing is written to disk during the loop.
 
@@ -92,23 +92,23 @@ On a loaded copy of the raw:
 - `centers[i] = i·step + window/2` for **all** windows, dropped or not, so the time axis is regular.
 - `ptp[i]` = max over channels of peak-to-peak amplitude; `NaN` for annotation-dropped windows.
 
-Two masks in `run_pipeline` (`pipeline/runner.py:22`):
+Two masks in `run_pipeline` (`pipeline/runner.py:15`):
 - `kept` = survived annotations (features computed).
 - `valid` = `ptp ≤ 150 µV` (used for scoring). `NaN ≤ x` is False, so annotation-dropped windows are also invalid.
 
 ## 6. Spectra — `steps/s2_spectra.py:21`
 
 - Welch per window per channel, `nperseg = 2 s` (0.5 Hz resolution), then averaged across ROI channels → one PSD per kept window.
-- 1/f aperiodic exponent per kept window: `SpectralGroupModel` (fixed aperiodic, ≤4 peaks) over 2–40 Hz (`steps/s2_spectra.py:27`).
+- 1/f aperiodic exponent per kept window: `SpectralGroupModel` (fixed aperiodic, ≤ `max_n_peaks` = 4 peaks) over 2–40 Hz (`steps/s2_spectra.py:27`).
 
-## 7. Scoring pass — `score(bands)` (`pipeline/runner.py:29`)
+## 7. Scoring pass — `score(bands)` (`pipeline/runner.py:22`)
 
 Run once with fixed bands, then possibly again with individual bands (step 8).
 
 1. **Band power** (`steps/s3_features.py:6`): trapezoid integral of PSD over `[lo, hi)` for θ, α, β.
 2. **Fatigue index** (`steps/s3_features.py:32`): `log((θ + α) / β)` on valid windows; `NaN` elsewhere.
-3. **Change points** — `steps/s4_segment.py:5`, on valid windows only:
-   - Noise σ from first differences: `median(|diff x|) / 0.6745 / √2`.
+3. **Change points** — `steps/s4_segment.py:7`, on valid windows only:
+   - Noise σ from first differences: `1.4826 · median(|diff x|) / √2` (`MAD_TO_SD`).
    - `ruptures.Pelt(model="l2", min_size = 60 s / step = 12 windows)`.
    - Penalty `3 · ln(n) · σ²`.
    - Output: integer segment label per valid window (`-1` for invalid).
@@ -117,7 +117,7 @@ Run once with fixed bands, then possibly again with individual bands (step 8).
    - Add whole segments until they cover ≥ 20 % of valid windows.
    - Whole segments, not bottom-20 % windows: the lower tail of one distribution has a truncated MAD, which inflates z and falsely flags sessions with no fatigue.
 
-## 8. Individual alpha frequency (IAF) — `pipeline/runner.py:43`
+## 8. Individual alpha frequency (IAF) — `pipeline/runner.py:36`
 
 Only when `individual_alpha` is on (default):
 
@@ -132,19 +132,19 @@ Only when `individual_alpha` is on (default):
 
 1. **Baseline stats** (`steps/s5_baseline.py:22`): median and MAD of log index over baseline windows.
 2. **z** (`steps/s5_baseline.py:27`): `(log_index − median) / (1.4826 · MAD)` — every window, so artifact windows get a z too.
-3. **smoothed_z**: centred rolling median over 7 windows (invalid → NaN, ignored), then same z transform (`pipeline/runner.py:9`).
+3. **smoothed_z**: centred rolling median over 7 windows (invalid → NaN, ignored), then same z transform (`pipeline/runner.py:7`).
 4. **Segment classification** — `steps/s6_classify.py:8`:
    - Segment is *elevated* if its median z > threshold (2.0).
    - Elevated segments **before the first non-elevated segment** → `warmup`.
    - Any later elevated segment → `fatigued` (each recovery and relapse is a new episode).
    - Everything else → `alert`.
-5. Invalid windows inherit state by forward-fill then back-fill (`pipeline/runner.py:58`).
+5. Invalid windows inherit state by forward-fill then back-fill (`pipeline/runner.py:51`).
 
 ## 10. Profile and annotations
 
 **Episodes** (`steps/s6_classify.py:20`): contiguous `fatigued` runs; boundaries at step midpoints (`t − step/2`); an open run ends at recording end.
 
-**Profile dict** (`pipeline/runner.py:78`):
+**Profile dict** (`pipeline/runner.py:71`):
 
 | Key | Meaning |
 |---|---|
@@ -164,7 +164,7 @@ Only when `individual_alpha` is on (default):
 - Interior runs split at step midpoints; runs touching the first/last window extend to 0 / recording end.
 - Onsets shifted by `raw.first_time` when `meas_date` is set (MNE anchors annotations to meas_date, i.e. sample 0, not `first_samp`).
 
-`run_pipeline` returns `(clean_raw, trajectory, profile, annotations)`.
+`run_pipeline` returns `(clean_raw, trajectory, profile)`; `main.analyze` and `main.estimate_personal_fatigue` then build the annotations, so the pipeline never imports `export`.
 
 ---
 
@@ -239,8 +239,9 @@ epochs = rec.add_metadata(epochs, raw)                        # or keep them wit
 
 ## 16. Verification
 
-- `tests/simulate.py` generates synthetic EEG with known ground truth: drowsiness level drives steeper 1/f, more θ/α, less β; optional warm-up, transient episodes, final ramp, artifacts, custom alpha frequency.
+- `fatigue_baseline/simulate.py` (also used by `scripts/make_sim_dataset.py`) generates synthetic EEG with known ground truth: drowsiness level drives steeper 1/f, more θ/α, less β; optional warm-up, transient episodes, final ramp, artifacts, custom alpha frequency.
 - One test file per step, `tests/test_s1_preprocess.py` … `test_s7_validate.py`: each step on small, hand-built inputs with known answers (ROI/bads/resample, window grid and annotation drops, band arithmetic, a planted change point, segment-based baseline coverage, warm-up vs. fatigue ordering, 1/f check direction).
+- `tests/test_simulate.py`: sanity checks on the simulator: shape and sampling rate, same seed → same output, µV-scale amplitudes, drowsiness profile, 1/f slope of the coloured noise, drowsy data has a higher (θ+α)/β.
 - `tests/test_runner.py`: whole pipeline on simulated sessions. Covers onset detection, warm-up ≠ baseline, null sessions flag nothing, scale invariance, recovery → multiple episodes, bands follow IAF, fixed bands.
 - `tests/test_cli.py`: writes a temp BIDS dataset and runs `fb.run`. Checks:
   - the `Results` API (summary, lookup, trajectories, onset within 90 s of truth) and that `events` onsets match the profile onset

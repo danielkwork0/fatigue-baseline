@@ -25,6 +25,6 @@ def window_psd(epochs, cfg):
 
 
 def aperiodic_exponent(freqs, psd, cfg):
-    fg = SpectralGroupModel(aperiodic_mode="fixed", max_n_peaks=4, verbose=False)
+    fg = SpectralGroupModel(aperiodic_mode="fixed", max_n_peaks=cfg.max_n_peaks, verbose=False)
     fg.fit(freqs, psd, list(cfg.aperiodic_range))
     return fg.get_params("aperiodic", "exponent")

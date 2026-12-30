@@ -42,6 +42,7 @@ class FatigueConfig:
     min_segment_s: float = DEFAULTS["min_segment_s"]
     penalty_scale: float = DEFAULTS["penalty_scale"]
     aperiodic_range: tuple = DEFAULTS["aperiodic_range"]
+    max_n_peaks: int = DEFAULTS["max_n_peaks"]
     slope_alpha: float = DEFAULTS["slope_alpha"]
     individual_alpha: bool = DEFAULTS["individual_alpha"]
     iaf_search_range: tuple = DEFAULTS["iaf_search_range"]

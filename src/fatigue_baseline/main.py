@@ -10,7 +10,7 @@ import pandas as pd
 from . import bids
 from .config import FatigueConfig, load_profile
 from .export import dashboard as html_dashboard, files
-from .export.mne import add_fatigue_metadata
+from .export.mne import add_fatigue_metadata, make_annotations
 from .pipeline.runner import run_pipeline
 
 PRIMARY_DIR = Path("data") / "03_primary"
@@ -104,9 +104,16 @@ class Results:
         return PRIMARY_DIR / self.source.name
 
 
+def estimate_personal_fatigue(raw, cfg=None):
+    cfg = cfg or FatigueConfig()
+    _, trajectory, profile = run_pipeline(raw, cfg)
+    return trajectory, profile, make_annotations(trajectory, raw, cfg)
+
+
 def analyze(raw, name="recording", cfg=None, subject=None, entities=None):
     cfg = cfg or FatigueConfig()
-    clean, trajectory, profile, annotations = run_pipeline(raw, cfg)
+    clean, trajectory, profile = run_pipeline(raw, cfg)
+    annotations = make_annotations(trajectory, raw, cfg)
     trace, channel = html_dashboard.trace(clean)
     offset = raw.first_time if raw.info["meas_date"] is not None else 0.0
     return RecordingResult(name, subject, entities or {}, float(raw.times[-1]), trajectory, profile, annotations, trace, channel, offset)
