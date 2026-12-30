@@ -28,13 +28,12 @@ DEFAULTS = _tuples(yaml.safe_load(DEFAULTS_PATH.read_text()))
 
 @dataclass
 class FatigueConfig:
-    l_freq: float = DEFAULTS["l_freq"]
-    h_freq: float = DEFAULTS["h_freq"]
     window_s: float = DEFAULTS["window_s"]
     step_s: float = DEFAULTS["step_s"]
     welch_seg_s: float = DEFAULTS["welch_seg_s"]
-    resample_sfreq: float = DEFAULTS["resample_sfreq"]
     reject_ptp_v: float = DEFAULTS["reject_ptp_v"]
+    warn_highpass_below_hz: float = DEFAULTS["warn_highpass_below_hz"]
+    warn_lowpass_above_hz: float = DEFAULTS["warn_lowpass_above_hz"]
     roi: tuple = DEFAULTS["roi"]
     baseline_percentile: float = DEFAULTS["baseline_percentile"]
     smooth_windows: int = DEFAULTS["smooth_windows"]

@@ -112,9 +112,9 @@ def estimate_personal_fatigue(raw, cfg=None):
 
 def analyze(raw, name="recording", cfg=None, subject=None, entities=None):
     cfg = cfg or FatigueConfig()
-    clean, trajectory, profile = run_pipeline(raw, cfg)
+    roi, trajectory, profile = run_pipeline(raw, cfg)
     annotations = make_annotations(trajectory, raw, cfg)
-    trace, channel = html_dashboard.trace(clean)
+    trace, channel = html_dashboard.trace(raw, roi)
     offset = raw.first_time if raw.info["meas_date"] is not None else 0.0
     return RecordingResult(name, subject, entities or {}, float(raw.times[-1]), trajectory, profile, annotations, trace, channel, offset)
 

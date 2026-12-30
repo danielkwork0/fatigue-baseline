@@ -7,7 +7,7 @@ What happens, in order, from `fatigue-baseline <bids_root>` (or `fb.run_experime
 data/01_raw/<dataset> (BIDS), or mne.io.Raw objects
   └─ main.run ─ for each recording ───────────────────────────────────────┐
        load raw → main.analyze → pipeline/runner.run_pipeline             │
-                                   s1_preprocess → s2_spectra → s3_features│
+                                   s1_input_check → s2_spectra → s3_features│
                                    → s4_segment → s5_baseline → s6_classify│
                                    → s7_validate → export/mne annotations  │
                                → export/dashboard.trace                    │
@@ -23,7 +23,7 @@ data/01_raw/<dataset> (BIDS), or mne.io.Raw objects
 
 ## 0. Entry points
 
-- **Shell:** console script `fatigue-baseline` → `cli:main` (`cli.py:31`), also `python -m fatigue_baseline`. Builds a run profile (step 1) and hands it to `main.run_experiment`.
+- **Shell:** console script `fatigue-baseline` → `cli:main` (`cli.py:27`), also `python -m fatigue_baseline`. Builds a run profile (step 1) and hands it to `main.run_experiment`.
 - **Python, from a profile:** `fb.run_experiment(path_or_profile)` (`main.py:159`) = `run` → `save` → `dashboard`; returns `(results, out_dir, dashboard_path)`, with `dashboard_path = None` when every recording failed.
 - **Python, direct:** `fb.run(source, subjects=, sessions=, tasks=, config=, verbose=)` (`main.py:138`) → `Results`. `fb.analyze(raw)` (`main.py:113`) processes one recording; `fb.estimate_personal_fatigue(raw)` (`main.py:107`) is the bare pipeline plus annotations.
 
@@ -32,8 +32,8 @@ data/01_raw/<dataset> (BIDS), or mne.io.Raw objects
 Three layers, later wins:
 
 1. **`src/fatigue_baseline/defaults.yaml`**: every algorithm parameter. It's read once at import and becomes the `FatigueConfig` dataclass defaults. Lists become tuples.
-2. **Run profile** (`-c file`, optional; template in `configs/example.yaml`): `input`, `output`, `subjects`, `sessions`, `tasks`, and a `params:` block of overrides. `load_profile` (`config.py:57`) turns `params` into a `FatigueConfig`.
-3. **CLI flags**: `cli._profile` (`cli.py:12`). A positional BIDS root replaces `input`, `-o` replaces `output`, `--subject/--session/--task` replace the filters, and the flags below replace params. There is no default dataset: if neither the positional folder nor the profile sets `input`, the CLI exits with a usage error (code 2).
+2. **Run profile** (`-c file`, optional; template in `configs/example.yaml`): `input`, `output`, `subjects`, `sessions`, `tasks`, and a `params:` block of overrides. `load_profile` (`config.py:56`) turns `params` into a `FatigueConfig`.
+3. **CLI flags**: `cli._profile` (`cli.py:9`). A positional BIDS root replaces `input`, `-o` replaces `output`, `--subject/--session/--task` replace the filters, and the flags below replace params. There is no default dataset: if neither the positional folder nor the profile sets `input`, the CLI exits with a usage error (code 2).
 
 In Python, pass `config=fb.FatigueConfig(...)` to `run`, or a profile path/dict to `run_experiment`.
 
@@ -49,7 +49,7 @@ In Python, pass `config=fb.FatigueConfig(...)` to `run`, or a profile path/dict 
 
 Other CLI flags: `--subject/--session/--task` (filters), `-o` (output folder), `--no-report`, `--no-open`.
 
-No flag (set them under `params:` or in `FatigueConfig`): 1–40 Hz filter, 250 Hz resample, 2 s Welch segments, 7-window smoothing, 60 s min segment, PELT penalty scale 3, 1/f fit range 2–40 Hz, slope check α = 0.05, IAF search 7–14 Hz, IAF band widths (θ 4 Hz, α ±2 Hz), fixed bands 4–8 / 8–13 / 13–30 Hz.
+No flag (set them under `params:` or in `FatigueConfig`): input-check limits (highpass 0.5 Hz, lowpass 45 Hz), 2 s Welch segments, 7-window smoothing, 60 s min segment, PELT penalty scale 3, 1/f fit range 2–40 Hz, slope check α = 0.05, IAF search 7–14 Hz, IAF band widths (θ 4 Hz, α ±2 Hz), fixed bands 4–8 / 8–13 / 13–30 Hz.
 
 ## 2. Inputs — `main._inputs` (`main.py:122`)
 
@@ -57,15 +57,15 @@ No flag (set them under `params:` or in `FatigueConfig`): 1–40 Hz filter, 250 
 
 | Source | Recording ids | Subject / entities |
 |---|---|---|
-| BIDS root (`str` / `Path`) | `bids.recording_id` (`bids.py:24`), e.g. `sub-05_ses-01_task-sart` | from the BIDS path |
+| BIDS root (`str` / `Path`) | `bids.recording_id` (`bids.py:50`), e.g. `sub-05_ses-01_task-sart` | from the BIDS path |
 | `{"name": raw, ...}` | the dict keys | none |
 | a single `Raw`, or a list of them | `recording`, or `rec-01`, `rec-02`, … | none |
 
-For a BIDS root, `bids.find_recordings` (`bids.py:8`):
+For a BIDS root, `bids.find_recordings` (`bids.py:13`):
 - `mne_bids.find_matching_paths` with `datatype=eeg`, `suffix=eeg`, extensions `.vhdr .edf .bdf .set .fif .cnt .mff`, filtered by subjects/sessions/tasks.
 - Split FIF files: only `split-01` (or no split) is kept; MNE pulls in the rest.
 - Sorted by path string. Empty → `FileNotFoundError` (the CLI exits with the message).
-- `bids.entities` (`bids.py:28`) keeps ses/task/acq/run when present; they become summary columns and dashboard labels.
+- `bids.entities` (`bids.py:54`) keeps ses/task/acq/run when present; they become summary columns and dashboard labels.
 
 ## 3. Per-recording loop — `main.run` (`main.py:138`)
 
@@ -76,19 +76,23 @@ For each recording:
 3. Result is a `RecordingResult` (`main.py:20`).
 4. Any exception → printed with a one-frame traceback when `verbose`, stored as a `RecordingResult` with `error` set (and duration if the raw loaded), loop continues. Nothing is written to disk during the loop.
 
-## 4. Preprocess — `steps/s1_preprocess.py:4`
+## 4. Input check — `steps/s1_input_check.py:4`
 
-On a loaded copy of the raw:
+Read-only: the input must already be cleaned (1–40 Hz, re-referenced, eye artifacts removed; README *Input contract*). Nothing is filtered, re-referenced, regressed, resampled or copied.
 
-1. Band-pass 1–40 Hz on EEG (and EOG if present).
-2. Average reference.
-3. If EOG channels exist: `EOGRegression` fit on EOG → subtracted from EEG (drowsy slow eye movements would otherwise leak into theta and mimic fatigue).
-4. Pick ROI channels that exist and aren't in `bads`; if none match, all good EEG channels.
-5. Resample to 250 Hz only if sfreq is higher.
+1. `warnings.warn` for each violation, also returned and stored as `profile["input_warnings"]` (→ `summary.tsv` column `input_warnings`):
+   - `info["highpass"]` < 0.5 Hz (`warn_highpass_below_hz`): slow drifts → false 150 µV rejections.
+   - `info["lowpass"]` > 45 Hz (`warn_lowpass_above_hz`): line noise / EMG in β and the 1/f fit.
+   - `info["custom_ref_applied"]` off: still on the online reference.
+   - EOG channels present: eye activity must already be removed, it leaks into θ.
+   - no ROI channel present: falls back to all good EEG channels.
+2. Returns the ROI channels that exist and aren't in `bads`; `s2` epochs only those (`picks=`).
+
+For BIDS input, `bids.read_recording` fills `highpass`/`lowpass` from `channels.tsv` `low_cutoff`/`high_cutoff` and sets `custom_ref_applied` when `eeg.json` `EEGReference` names a re-reference (anything other than empty, `n/a`, `CMS`, `CMS/DRL`), since raw files don't carry MNE's bookkeeping.
 
 ## 5. Windowing — `steps/s2_spectra.py:7`
 
-- `make_fixed_length_epochs`: 10 s windows, 5 s step (5 s overlap), `reject_by_annotation=True` → windows touching a `BAD_*` annotation are dropped.
+- `make_fixed_length_events` + `mne.Epochs(picks=roi)`: 10 s windows, 5 s step (5 s overlap), `reject_by_annotation=True` → windows touching a `BAD_*` annotation are dropped. Only the ROI channels are loaded.
 - `centers[i] = i·step + window/2` for **all** windows, dropped or not, so the time axis is regular.
 - `ptp[i]` = max over channels of peak-to-peak amplitude; `NaN` for annotation-dropped windows.
 
@@ -96,10 +100,10 @@ Two masks in `run_pipeline` (`pipeline/runner.py:15`):
 - `kept` = survived annotations (features computed).
 - `valid` = `ptp ≤ 150 µV` (used for scoring). `NaN ≤ x` is False, so annotation-dropped windows are also invalid.
 
-## 6. Spectra — `steps/s2_spectra.py:21`
+## 6. Spectra — `steps/s2_spectra.py:20`
 
 - Welch per window per channel, `nperseg = 2 s` (0.5 Hz resolution), then averaged across ROI channels → one PSD per kept window.
-- 1/f aperiodic exponent per kept window: `SpectralGroupModel` (fixed aperiodic, ≤ `max_n_peaks` = 4 peaks) over 2–40 Hz (`steps/s2_spectra.py:27`).
+- 1/f aperiodic exponent per kept window: `SpectralGroupModel` (fixed aperiodic, ≤ `max_n_peaks` = 4 peaks) over 2–40 Hz (`steps/s2_spectra.py:26`).
 
 ## 7. Scoring pass — `score(bands)` (`pipeline/runner.py:22`)
 
@@ -155,6 +159,7 @@ Only when `individual_alpha` is on (default):
 | `warmup_end_s` | last warmup window centre + step/2 |
 | `valid_epochs_percentage`, `fatigued_percentage` | % of windows |
 | `n_change_points` | max segment label |
+| `input_warnings` | list of step-1 input-check warnings (empty for clean input) |
 | `baseline_exponent_median`, `rest_exponent_median`, `slope_check_p`, `slope_check_passed` | 1/f check below |
 
 **1/f sanity check** (`steps/s7_validate.py:5`): one-sided Mann-Whitney U, baseline exponent < rest exponent (flatter 1/f = more aroused). `p < 0.05` → passed. If the baseline is the whole session, the check is `null`. A fail means the baseline isn't confirmed more alert than the rest — expected if the subject never tires.
@@ -164,7 +169,7 @@ Only when `individual_alpha` is on (default):
 - Interior runs split at step midpoints; runs touching the first/last window extend to 0 / recording end.
 - Onsets shifted by `raw.first_time` when `meas_date` is set (MNE anchors annotations to meas_date, i.e. sample 0, not `first_samp`).
 
-`run_pipeline` returns `(clean_raw, trajectory, profile)`; `main.analyze` and `main.estimate_personal_fatigue` then build the annotations, so the pipeline never imports `export`.
+`run_pipeline` returns `(roi_channels, trajectory, profile)`; `main.analyze` and `main.estimate_personal_fatigue` then build the annotations, so the pipeline never imports `export`.
 
 ---
 
@@ -210,7 +215,7 @@ Output folder = the argument (`output` in the profile, `-o` on the CLI), or `dat
 
 Default path `<derivatives>/dashboard.html`; opens in the browser unless `open_browser=False` / `--no-open`.
 
-- **Trace** (`export/dashboard.py:17`): one channel from the clean data, first of Pz, POz, Oz, P3, P4 present, else the first ROI channel; resampled to 100 Hz, in µV. Quantised to little-endian int16 at 0.05 µV/unit and base64-encoded (`export/dashboard.py:27`).
+- **Trace** (`export/dashboard.py:17`): one channel of the input, first of Pz, POz, Oz, P3, P4 in the ROI, else the first ROI channel; resampled to 100 Hz, in µV. Quantised to little-endian int16 at 0.05 µV/unit and base64-encoded (`export/dashboard.py:27`).
 - **Entry per recording:** id, subject, label (BIDS entities), duration, trace channel, trace, IAF, bands, and per-window `t, theta, alpha, beta, exponent, ptp` (NaN → null). **States are not stored**; the browser recomputes them.
 - **Payload:** dataset name (`dataset_description.json` `Name`, else the folder name, `export/dashboard.py:49`), version, window/step, trace scaling, config (reject µV, smoothing, min segment, penalty, baseline %, slope α, z threshold), entries, and `failed` (id + error).
 - **Single file:** `dashboard/index.html` with `dashboard/core.js` inlined in a `<script>` and the payload in `<script id="cohort" type="application/json">`. The JSON is escaped for `<`, `>`, `&`, U+2028/9 so BIDS labels can't break out of the script tag. No server, no external requests; about 0.8 MB per 50 min recording.
@@ -240,7 +245,7 @@ epochs = rec.add_metadata(epochs, raw)                        # or keep them wit
 ## 16. Verification
 
 - `fatigue_baseline/simulate.py` (also used by `scripts/make_sim_dataset.py`) generates synthetic EEG with known ground truth: drowsiness level drives steeper 1/f, more θ/α, less β; optional warm-up, transient episodes, final ramp, artifacts, custom alpha frequency.
-- One test file per step, `tests/test_s1_preprocess.py` … `test_s7_validate.py`: each step on small, hand-built inputs with known answers (ROI/bads/resample, window grid and annotation drops, band arithmetic, a planted change point, segment-based baseline coverage, warm-up vs. fatigue ordering, 1/f check direction).
+- One test file per step, `tests/test_s1_input_check.py` … `test_s7_validate.py`: each step on small, hand-built inputs with known answers (ROI/bads, each input warning, input left unmodified, window grid and annotation drops, band arithmetic, a planted change point, segment-based baseline coverage, warm-up vs. fatigue ordering, 1/f check direction).
 - `tests/test_simulate.py`: sanity checks on the simulator: shape and sampling rate, same seed → same output, µV-scale amplitudes, drowsiness profile, 1/f slope of the coloured noise, drowsy data has a higher (θ+α)/β.
 - `scripts/evaluate_sim.py`: reads a run's derivative files from `data/03_primary/sim` and compares each recording with `data/01_raw/sim_ground_truth.tsv`: true vs found episode count, onset and its error, warm-up end, and % of windows whose fatigued/not-fatigued label matches the truth. Episodes in the truth are the transient spans plus `[onset, end of recording)`.
 - `scripts/sensitivity.py`: loads the 8 recordings once, then re-runs `fb.run` with one parameter changed at a time (`z_threshold`, `baseline_percentile`, `penalty_scale`, `min_segment_s`, `window_s` with step = window/2) and scores each run with `evaluate_sim.evaluate`. Output of both is in `scripts/results.txt`.
@@ -252,7 +257,7 @@ epochs = rec.add_metadata(epochs, raw)                        # or keep them wit
   - `Raw`-object inputs, and that a failing recording is reported rather than fatal
   - the CLI with a YAML profile plus flag overrides, the saved `config.yaml`, and the default `data/03_primary` output
   - that `core.js` agrees with Python states on > 98 % of windows (requires `node`)
-- `data/01_raw/sim/` is a larger 8-recording BIDS dataset (ground truth in `data/01_raw/sim_ground_truth.tsv`, regenerated by `scripts/make_sim_dataset.py`). It covers warm-up, transient episodes, 500 Hz recordings, bad channels, `BAD_movement` annotations and EOG-heavy drowsiness. It is a test fixture for `scripts/evaluate_sim.py` / `sensitivity.py`, not a default input.
+- `data/01_raw/sim/` is a larger 8-recording BIDS dataset (ground truth in `data/01_raw/sim_ground_truth.tsv`, regenerated by `scripts/make_sim_dataset.py`). Recordings are written already cleaned (1–40 Hz, average reference, recorded in the BIDS sidecars). It covers warm-up, transient episodes, 500 Hz recordings, bad channels and `BAD_movement` annotations. It is a test fixture for `scripts/evaluate_sim.py` / `sensitivity.py`, not a default input.
 
 ```bash
 .venv/bin/pytest -q

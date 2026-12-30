@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from ..steps import s1_preprocess, s2_spectra, s3_features, s4_segment, s5_baseline, s6_classify, s7_validate
+from ..steps import s1_input_check, s2_spectra, s3_features, s4_segment, s5_baseline, s6_classify, s7_validate
 
 
 def _rolling_median(values, valid, n):
@@ -10,8 +10,8 @@ def _rolling_median(values, valid, n):
 
 
 def run_pipeline(raw, cfg):
-    clean = s1_preprocess.preprocess(raw, cfg)
-    epochs, centers, ptp = s2_spectra.make_windows(clean, cfg)
+    roi, input_warnings = s1_input_check.check_input(raw, cfg)
+    epochs, centers, ptp = s2_spectra.make_windows(raw, roi, cfg)
     kept = ~np.isnan(ptp)
     valid = ptp <= cfg.reject_ptp_v
     freqs, psd = s2_spectra.window_psd(epochs, cfg)
@@ -83,6 +83,7 @@ def run_pipeline(raw, cfg):
         "fatigued_percentage": round(float(100 * trajectory["is_fatigued"].mean()), 1),
         "n_change_points": int(segment.max()),
         **s7_validate.slope_sanity_check(exponent[valid], is_baseline[valid], cfg),
+        "input_warnings": input_warnings,
     }
 
-    return clean, trajectory, profile
+    return roi, trajectory, profile

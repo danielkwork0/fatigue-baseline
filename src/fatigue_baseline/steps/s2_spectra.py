@@ -4,11 +4,10 @@ from scipy.signal import welch
 from specparam import SpectralGroupModel
 
 
-def make_windows(raw, cfg):
-    epochs = mne.make_fixed_length_epochs(
-        raw, duration=cfg.window_s, overlap=cfg.window_s - cfg.step_s,
-        reject_by_annotation=True, preload=True, verbose=False,
-    )
+def make_windows(raw, picks, cfg):
+    events = mne.make_fixed_length_events(raw, duration=cfg.window_s, overlap=cfg.window_s - cfg.step_s)
+    epochs = mne.Epochs(raw, events, tmin=0, tmax=cfg.window_s - 1 / raw.info["sfreq"], picks=picks, baseline=None,
+                        reject_by_annotation=True, preload=True, verbose=False)
     n_total = len(epochs.drop_log)
     centers = np.arange(n_total) * cfg.step_s + cfg.window_s / 2
     # Peak-to-peak is kept per window (NaN where a BAD annotation dropped it) so callers can apply

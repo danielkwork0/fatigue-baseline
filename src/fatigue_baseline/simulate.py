@@ -1,10 +1,13 @@
 import mne
+import mne_bids
 import numpy as np
 
 CHANNELS = ["Fz", "Cz", "P3", "Pz", "P4", "O1", "Oz", "O2"]
 EPISODE_RAMP_S = 120
 EPISODE_PEAK = 0.8
 CHUNK_S = 10
+# The pipeline expects cleaned input, so simulated sessions come out band-passed and average-referenced.
+CLEAN_BAND_HZ = (1.0, 40.0)
 
 
 def colored_noise(n, sfreq, exponent, rng):
@@ -53,6 +56,19 @@ def add_artifact_bursts(data, sfreq, chunk, rate, rng):
             data[chans, pos:pos + width] += rng.uniform(200e-6, 400e-6) * np.hanning(width)
 
 
+def as_cleaned(raw):
+    raw.filter(*CLEAN_BAND_HZ, picks="eeg", verbose=False)
+    raw.set_eeg_reference("average", verbose=False)
+    return raw
+
+
+def write_bids(raw, bids_path):
+    mne_bids.write_raw_bids(raw, bids_path, format="BrainVision", allow_preload=True, overwrite=True, verbose=False)
+    sidecar = bids_path.copy().update(suffix="eeg", extension=".json")
+    mne_bids.update_sidecar_json(sidecar, {"EEGReference": "average", "SoftwareFilters": {
+        "Butterworth band-pass": {"HighPass": CLEAN_BAND_HZ[0], "LowPass": CLEAN_BAND_HZ[1]}}}, verbose=False)
+
+
 def simulate_session(duration_min=50, sfreq=250, warmup_min=0, onset_min=30, seed=0, chunk_s=CHUNK_S,
                      alpha_gain=1.0, artifact_rate=0.0, episodes=(), alpha_freq=10.0):
     rng = np.random.default_rng(seed)
@@ -73,4 +89,4 @@ def simulate_session(duration_min=50, sfreq=250, warmup_min=0, onset_min=30, see
     info = mne.create_info(CHANNELS, sfreq, "eeg")
     raw = mne.io.RawArray(data, info, verbose=False)
     raw.set_montage(mne.channels.make_standard_montage("standard_1020"), verbose=False)
-    return raw
+    return as_cleaned(raw)

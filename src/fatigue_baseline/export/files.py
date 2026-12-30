@@ -20,6 +20,7 @@ def _json_default(value):
 def summary_row(rec):
     row = {"recording": rec.id, "subject": rec.subject, **rec.entities, "duration_s": round(rec.duration, 2) if rec.duration is not None else None}
     row.update({k: (rec.profile or {}).get(k) for k in SUMMARY_FIELDS})
+    row["input_warnings"] = "; ".join((rec.profile or {}).get("input_warnings", [])) or None
     row["error"] = rec.error
     return row
 

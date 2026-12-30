@@ -4,6 +4,7 @@ from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
 
+import mne
 import numpy as np
 
 DASHBOARD_SRC = Path(__file__).parent.parent / "dashboard"
@@ -14,9 +15,9 @@ TRACE_UV_PER_UNIT = 0.05
 SCRIPT_ESCAPES = {"<": "\\u003c", ">": "\\u003e", "&": "\\u0026", " ": "\\u2028", " ": "\\u2029"}
 
 
-def trace(clean):
-    channel = next((ch for ch in TRACE_PREFERRED if ch in clean.ch_names), clean.ch_names[0])
-    data = clean.copy().pick([channel]).resample(TRACE_SFREQ, verbose=False).get_data()[0]
+def trace(raw, roi):
+    channel = next((ch for ch in TRACE_PREFERRED if ch in roi), roi[0])
+    data = mne.filter.resample(raw.get_data(picks=[channel])[0], up=TRACE_SFREQ, down=raw.info["sfreq"], verbose=False)
     return data * 1e6, channel
 
 

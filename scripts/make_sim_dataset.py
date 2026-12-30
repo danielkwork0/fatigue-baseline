@@ -6,7 +6,7 @@ import mne_bids
 import numpy as np
 import pandas as pd
 
-from fatigue_baseline.simulate import CHUNK_S, add_artifact_bursts, colored_noise, drowsiness, eeg_chunk
+from fatigue_baseline.simulate import CHUNK_S, add_artifact_bursts, as_cleaned, colored_noise, drowsiness, eeg_chunk, write_bids
 
 RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "01_raw"
 BIDS_ROOT = RAW_DIR / "sim"
@@ -15,11 +15,9 @@ TASK = "sart"
 
 EEG = ["Fp1", "Fp2", "F7", "F3", "Fz", "F4", "F8", "T7", "C3", "Cz", "C4", "T8",
        "P7", "P3", "Pz", "P4", "P8", "PO3", "POz", "PO4", "O1", "Oz", "O2"]
-EOG = ["HEOG", "VEOG"]
 POSTERIOR = {"P7", "P3", "Pz", "P4", "P8", "PO3", "POz", "PO4", "O1", "Oz", "O2"}
 FRONTAL = {"Fp1", "Fp2", "F7", "F3", "Fz", "F4", "F8"}
 
-LINE_FREQ = 50
 
 # Ground truth per recording. onset_min=None means the subject never tires.
 RECORDINGS = [
@@ -32,36 +30,15 @@ RECORDINGS = [
     dict(subject="04", session=None, duration_min=45, sfreq=250, onset_min=None, episodes=[(14, 19), (30, 35)], seed=14,
          note="two transient drowsy episodes with recovery, no final ramp"),
     dict(subject="05", session="01", duration_min=35, sfreq=500, onset_min=18, seed=15,
-         note="500 Hz (exercises resample), fatigue onset"),
+         note="500 Hz, fatigue onset"),
     dict(subject="05", session="02", duration_min=35, sfreq=500, onset_min=None, seed=16,
          note="500 Hz, second session, no fatigue"),
     dict(subject="06", session=None, duration_min=40, sfreq=250, onset_min=22, seed=17,
          alpha_gain=0.5, artifact_rate=0.08, bads=["Pz", "T8"], bad_spans=[(300, 25), (1500, 40)],
          note="low-alpha subject, movement artifacts, bad channels, BAD_movement annotations"),
-    dict(subject="07", session=None, duration_min=40, sfreq=250, onset_min=20, seed=18, eog_gain=3.0,
-         note="strong slow eye movements while drowsy (EOG regression matters)"),
+    dict(subject="07", session=None, duration_min=40, sfreq=250, onset_min=20, seed=18,
+         note="clean, earlier fatigue onset"),
 ]
-
-
-def eye_signals(drowsy, sfreq, rng, gain):
-    n = len(drowsy)
-    # Slow rolling eye movements (~0.3 Hz) grow with drowsiness; blinks fade as the subject gets drowsy.
-    slow = colored_noise(n, sfreq, 2.5, rng)
-    slow = mne.filter.filter_data(slow, sfreq, None, 0.5, verbose=False)
-    heog = gain * 60e-6 * drowsy * slow / slow.std()
-    veog = np.zeros(n)
-    t_blink = 0.0
-    while True:
-        t_blink += rng.exponential(4.0)
-        pos = int(t_blink * sfreq)
-        if pos >= n:
-            break
-        if rng.random() < 1 - 0.7 * drowsy[pos]:
-            width = int(0.3 * sfreq)
-            seg = veog[pos:pos + width]
-            seg += 150e-6 * np.hanning(width)[:len(seg)]
-    veog += 0.5 * heog
-    return heog, veog
 
 
 def simulate(rec):
@@ -74,7 +51,7 @@ def simulate(rec):
     alpha_gain = rec.get("alpha_gain", 1.0)
     chunk = CHUNK_S * sfreq
 
-    data = np.empty((len(EEG) + len(EOG), n))
+    data = np.empty((len(EEG), n))
     for ch, name in enumerate(EEG):
         gain = rng.uniform(0.7, 1.4)
         a_w = 1.0 if name in POSTERIOR else 0.35
@@ -86,35 +63,24 @@ def simulate(rec):
                                         jitter=True, theta_weight=th_w, alpha_weight=a_w)
         data[ch] = gain * 10e-6 * sig
 
-    heog, veog = eye_signals(drowsy, sfreq, rng, rec.get("eog_gain", 1.0))
-    data[len(EEG)] = heog
-    data[len(EEG) + 1] = veog
-    for ch, name in enumerate(EEG):
-        # Eye artifacts propagate with frontal-to-occipital falloff.
-        leak = 0.6 if name in FRONTAL else 0.25 if name in {"T7", "C3", "Cz", "C4", "T8"} else 0.08
-        data[ch] += leak * (heog * rng.uniform(-1, 1) + veog * rng.uniform(0.5, 1))
-
-    data += 2e-6 * np.sin(2 * np.pi * LINE_FREQ * t)
-
-    add_artifact_bursts(data[:len(EEG)], sfreq, chunk, rec.get("artifact_rate", 0.0), rng)
+    add_artifact_bursts(data, sfreq, chunk, rec.get("artifact_rate", 0.0), rng)
 
     for onset, dur in rec.get("bad_spans", []):
         a, b = int(onset * sfreq), int((onset + dur) * sfreq)
-        data[:len(EEG), a:b] += 300e-6 * colored_noise(b - a, sfreq, 0.5, rng)
+        data[:, a:b] += 300e-6 * colored_noise(b - a, sfreq, 0.5, rng)
     for name in rec.get("bads", []):
         i = EEG.index(name)
         data[i] = rng.normal(0, 80e-6, n) if name == "T8" else 0.5e-6 * rng.normal(size=n)
 
-    info = mne.create_info(EEG + EOG, sfreq, ["eeg"] * len(EEG) + ["eog"] * len(EOG))
+    info = mne.create_info(EEG, sfreq, "eeg")
     raw = mne.io.RawArray(data, info, verbose=False)
     raw.set_montage(mne.channels.make_standard_montage("standard_1020"), verbose=False)
-    raw.info["line_freq"] = LINE_FREQ
     raw.info["bads"] = list(rec.get("bads", []))
     raw.set_meas_date(MEAS_DATE)
     if rec.get("bad_spans"):
         onsets, durs = zip(*rec["bad_spans"])
         raw.set_annotations(mne.Annotations(onsets, durs, ["BAD_movement"] * len(onsets)))
-    return raw
+    return as_cleaned(raw)
 
 
 def main():
@@ -124,7 +90,7 @@ def main():
     for rec in RECORDINGS:
         raw = simulate(rec)
         path = mne_bids.BIDSPath(subject=rec["subject"], session=rec["session"], task=TASK, root=BIDS_ROOT, datatype="eeg")
-        mne_bids.write_raw_bids(raw, path, format="BrainVision", allow_preload=True, overwrite=True, verbose=False)
+        write_bids(raw, path)
         rows.append({
             "subject": rec["subject"], "session": rec["session"] or "n/a",
             "duration_s": rec["duration_min"] * 60, "sfreq": rec["sfreq"],

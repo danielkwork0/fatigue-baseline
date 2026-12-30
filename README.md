@@ -2,6 +2,17 @@
 
 Self-calibrating personal EEG fatigue baseline for long cognitive sessions. EEG only, no ML, no training data: each recording is scored against its own most alert stretch, in bands set around that person's alpha peak.
 
+## Input contract
+
+`fatigue-baseline` expects **already-cleaned, continuous EEG** and never modifies the signal:
+
+- band-pass filtered, 1–40 Hz
+- re-referenced (e.g. average reference)
+- eye artifacts (blinks, slow eye movements) removed, e.g. by ICA or EOG regression
+- bad channels marked in `bads` / `channels.tsv`, bad spans as `BAD_*` annotations
+
+Step 1 only checks this. It warns, and records the warning in `profile["input_warnings"]` and the `input_warnings` column of `summary.tsv`, when the highpass is below 0.5 Hz, the lowpass is above 45 Hz, no re-reference is recorded, EOG channels are still present, or none of the ROI channels exist (it then uses all good EEG channels). For BIDS input the filter and reference come from `channels.tsv` (`low_cutoff`/`high_cutoff`) and `eeg.json` (`EEGReference`). Raw recordings run anyway, but their scores are unreliable until cleaned (e.g. with MNE: `raw.filter(1, 40)`, `raw.set_eeg_reference("average")`, ICA).
+
 ```python
 import fatigue_baseline as fb
 
@@ -43,7 +54,7 @@ src/fatigue_baseline/
 ├── simulate.py             synthetic EEG with known fatigue ground truth (tests + scripts)
 ├── pipeline/runner.py      run_pipeline: steps 1–7 in order, one recording
 ├── steps/
-│   ├── s1_preprocess.py    filter, reference, EOG regression, ROI, resample
+│   ├── s1_input_check.py   read-only input checks (filter, reference, EOG, ROI) → ROI channels + warnings
 │   ├── s2_spectra.py       10 s windows, peak-to-peak, Welch PSD, 1/f exponent
 │   ├── s3_features.py      band powers, individual alpha frequency, (θ+α)/β
 │   ├── s4_segment.py       PELT change points
@@ -111,7 +122,7 @@ Each recording adds about 0.8 MB per 50 minutes (a 100 Hz single-channel trace f
 
 ## Method
 
-1. **Preprocess.** 1–40 Hz, average reference, EOG regression when EOG channels exist, parieto-occipital ROI, `bads` excluded, resampled to 250 Hz.
+1. **Input check.** No signal is modified (see *Input contract*). Picks the parieto-occipital ROI, `bads` excluded, and warns about input that looks uncleaned.
 2. **Windows.** 10 s, 5 s step. Windows overlapping an existing `BAD_*` annotation are skipped; windows over 150 µV peak-to-peak are excluded from scoring.
 3. **Individual bands.** The individual alpha frequency (IAF) is the strongest `specparam` peak in 7–14 Hz, read from the alert baseline of a first pass with standard bands, since alpha slows as people tire. α = IAF ± 2 Hz, θ = the 4 Hz below, β = α's upper edge to 30 Hz. With no alpha peak the standard 4–8 / 8–13 / 13–30 Hz are used.
 4. **Index.** `log((θ+α)/β)` per window from a Welch PSD.
@@ -139,7 +150,7 @@ Each recording adds about 0.8 MB per 50 minutes (a 100 Hz single-channel trace f
 - Every recording contains an alert stretch covering at least 20 % of the session (`baseline_percentile`), and the alert state is the lowest-index part of the session.
 - Fatigue changes slowly: states are assigned per stationary segment (at least 60 s, `min_segment_s`), not per window.
 - The alpha peak measured in the alert baseline is the person's individual alpha frequency, and one IAF holds for the whole session.
-- Windows over 150 µV peak-to-peak and windows touching a `BAD_*` annotation are artifacts and are left out. EOG regression removes enough eye activity that slow eye movements don't pass as θ.
+- The input is already cleaned (*Input contract*): in particular, slow eye movements were removed upstream, otherwise they pass as θ. Windows over 150 µV peak-to-peak and windows touching a `BAD_*` annotation are artifacts and are left out.
 
 ## Limitations
 
@@ -202,4 +213,4 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest -q
 ```
 
-Each pipeline step has its own test file (`tests/test_s1_preprocess.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fatigue_baseline/simulate.py`, sanity-checked in `test_simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python scripts/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. After `fatigue-baseline data/01_raw/sim`, `python scripts/evaluate_sim.py` prints onset error, episode counts and per-window agreement against `sim_ground_truth.tsv`; `python scripts/sensitivity.py [--param ...]` repeats that while changing one parameter at a time (about 2.5 min for all). `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).
+Each pipeline step has its own test file (`tests/test_s1_input_check.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fatigue_baseline/simulate.py`, sanity-checked in `test_simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python scripts/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. After `fatigue-baseline data/01_raw/sim`, `python scripts/evaluate_sim.py` prints onset error, episode counts and per-window agreement against `sim_ground_truth.tsv`; `python scripts/sensitivity.py [--param ...]` repeats that while changing one parameter at a time (about 2.5 min for all). `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).
