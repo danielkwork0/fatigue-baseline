@@ -126,7 +126,7 @@ Only when `individual_alpha` is on (default):
 3. If a peak exists, bands become (`steps/s3_features.py:24`, widths from `theta_width` / `alpha_half_width`):
    - θ = `[IAF−6, IAF−2)`, α = `[IAF−2, IAF+2)`, β = `[IAF+2, 30)` (IAF 10 Hz → 4–8 / 8–12 / 12–30).
 4. Re-run the whole of step 7 with those bands (index, change points, baseline all recomputed).
-5. No peak, or `--fixed-bands` → stay on 4–8 / 8–13 / 13–30 Hz; `individual_alpha_frequency = null` in the profile.
+5. No peak, or `--fixed-bands` → stay on 4–8 / 8–13 / 13–30 Hz; `individual_alpha_frequency_hz = null` in the profile.
 
 ## 9. Personalised z and states
 
@@ -148,11 +148,11 @@ Only when `individual_alpha` is on (default):
 
 | Key | Meaning |
 |---|---|
-| `individual_alpha_frequency`, `bands` | IAF (or null) and the bands actually used |
+| `individual_alpha_frequency_hz`, `bands` | IAF (or null) and the bands actually used |
 | `baseline_log_median`, `baseline_log_mad`, `baseline_n_windows` | baseline stats |
-| `fatigue_onset_time` | start of first episode (s) |
-| `fatigue_episodes`, `n_fatigue_episodes`, `recovered` | episodes list; `recovered` = last episode ends before recording end |
-| `warmup_end_time` | last warmup window centre + step/2 |
+| `fatigue_onset_s` | start of first episode (s) |
+| `fatigue_episodes_s`, `n_fatigue_episodes`, `recovered` | episodes list; `recovered` = last episode ends before recording end |
+| `warmup_end_s` | last warmup window centre + step/2 |
 | `valid_epochs_percentage`, `fatigued_percentage` | % of windows |
 | `n_change_points` | max segment label |
 | `baseline_exponent_median`, `rest_exponent_median`, `slope_check_p`, `slope_check_passed` | 1/f check below |
@@ -175,7 +175,7 @@ Per recording:
 | Attribute | Content |
 |---|---|
 | `id`, `subject`, `entities`, `duration` | identity and length (s) |
-| `trajectory` | one row per window: `time, valid, ptp_uv, theta/alpha/beta_power, raw_fatigue_index, aperiodic_exponent, personalized_z_score, smoothed_z, is_baseline, segment, fatigue_state, is_fatigued, is_warmup` |
+| `trajectory` | one row per window: `time_s, valid, ptp_uv, theta/alpha/beta_power_v2, raw_fatigue_index, aperiodic_exponent, personalized_z_score, smoothed_z, is_baseline, segment, fatigue_state, is_fatigued, is_warmup` |
 | `profile` | profile dict (step 10) |
 | `annotations` | `mne.Annotations`, ready for `raw.set_annotations(raw.annotations + rec.annotations)` |
 | `events` | same spans as a DataFrame `onset, duration, trial_type`, onsets relative to the first sample so they match `time` and BIDS `events.tsv` (`main.py:38`) |

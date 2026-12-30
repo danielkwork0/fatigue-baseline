@@ -13,6 +13,6 @@ def slope_sanity_check(exponent, is_baseline, cfg):
     return {
         "baseline_exponent_median": float(np.median(base)),
         "rest_exponent_median": float(np.median(rest)),
-        "slope_check_p": float(p),
+        "slope_check_p": float(f"{p:.3g}"),
         "slope_check_passed": bool(p < cfg.slope_alpha),
     }

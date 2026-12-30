@@ -36,7 +36,7 @@ class RecordingResult:
 
     @property
     def events(self):
-        # BIDS events.tsv convention: onsets in seconds from the first sample, matching trajectory["time"].
+        # BIDS events.tsv convention: onsets in seconds from the first sample, matching trajectory["time_s"].
         a = self.annotations
         return pd.DataFrame({"onset": a.onset - self.annotation_offset, "duration": a.duration, "trial_type": a.description})
 

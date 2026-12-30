@@ -7,8 +7,8 @@ import yaml
 
 from .report import build_report
 
-SUMMARY_FIELDS = ["individual_alpha_frequency", "valid_epochs_percentage", "baseline_n_windows", "n_fatigue_episodes", "fatigue_onset_time",
-                  "warmup_end_time", "fatigued_percentage", "recovered", "slope_check_passed", "slope_check_p"]
+SUMMARY_FIELDS = ["individual_alpha_frequency_hz", "valid_epochs_percentage", "baseline_n_windows", "n_fatigue_episodes", "fatigue_onset_s",
+                  "warmup_end_s", "fatigued_percentage", "recovered", "slope_check_passed", "slope_check_p"]
 
 
 def _json_default(value):
@@ -18,7 +18,7 @@ def _json_default(value):
 
 
 def summary_row(rec):
-    row = {"recording": rec.id, "subject": rec.subject, **rec.entities, "duration_s": rec.duration}
+    row = {"recording": rec.id, "subject": rec.subject, **rec.entities, "duration_s": round(rec.duration, 2) if rec.duration is not None else None}
     row.update({k: (rec.profile or {}).get(k) for k in SUMMARY_FIELDS})
     row["error"] = rec.error
     return row

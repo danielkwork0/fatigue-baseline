@@ -643,7 +643,7 @@ function drawTable(rows) {
 
 function exportSummary() {
   const rows = summaryRows(SUBJECTS.map(analyze));
-  const head = ["recording", "individual_alpha_frequency", "duration_min", "valid_percentage", "fatigue_onset_min", "n_fatigue_episodes",
+  const head = ["recording", "individual_alpha_frequency_hz", "duration_min", "valid_percentage", "fatigue_onset_min", "n_fatigue_episodes",
     "fatigued_percentage", "warmup_end_min", "recovered", "slope_check_passed", "slope_check_p", "z_threshold"];
   const val = v => v == null || (typeof v === "number" && !Number.isFinite(v)) ? "n/a" : typeof v === "number" ? +v.toFixed(4) : v;
   const lines = [head.join("\t"), ...rows.map(r => [r.id, r.iaf, r.duration, r.valid, r.onset, r.episodes, r.tired, r.warmup, r.recovered, r.slope, r.slopeP, state.z].map(val).join("\t"))];

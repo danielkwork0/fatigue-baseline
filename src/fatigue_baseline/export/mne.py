@@ -16,8 +16,8 @@ def make_annotations(trajectory, raw, cfg):
             continue
         # Interior runs split the overlap at step midpoints; edge runs extend to the recording bounds.
         first, last = run.index[0] == trajectory.index[0], run.index[-1] == trajectory.index[-1]
-        start = 0.0 if first else run["time"].iloc[0] - cfg.step_s / 2
-        end = raw.times[-1] if last else run["time"].iloc[-1] + cfg.step_s / 2
+        start = 0.0 if first else run["time_s"].iloc[0] - cfg.step_s / 2
+        end = raw.times[-1] if last else run["time_s"].iloc[-1] + cfg.step_s / 2
         onsets.append(start)
         durations.append(end - start)
         descriptions.append(description)
@@ -29,9 +29,9 @@ def make_annotations(trajectory, raw, cfg):
 def add_fatigue_metadata(epochs, trajectory, raw):
     valid = trajectory[trajectory["valid"]]
     event_t = (epochs.events[:, 0] - raw.first_samp) / raw.info["sfreq"]
-    nearest = np.abs(valid["time"].to_numpy()[None, :] - event_t[:, None]).argmin(axis=1)
+    nearest = np.abs(valid["time_s"].to_numpy()[None, :] - event_t[:, None]).argmin(axis=1)
     metadata = epochs.metadata.copy() if epochs.metadata is not None else pd.DataFrame(index=range(len(epochs)))
-    metadata["fatigue_z"] = np.interp(event_t, valid["time"], valid["smoothed_z"])
+    metadata["fatigue_z"] = np.interp(event_t, valid["time_s"], valid["smoothed_z"])
     metadata["fatigue_state"] = valid["fatigue_state"].to_numpy()[nearest]
     metadata["is_fatigued"] = valid["is_fatigued"].to_numpy()[nearest]
     epochs.metadata = metadata

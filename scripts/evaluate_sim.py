@@ -32,8 +32,8 @@ def true_episodes(row):
 
 def evaluate(row, profile, trajectory):
     truth = true_episodes(row)
-    found = profile["fatigue_episodes"]
-    t = trajectory["time"].to_numpy()
+    found = profile["fatigue_episodes_s"]
+    t = trajectory["time_s"].to_numpy()
     true_fatigued = np.zeros(len(t), dtype=bool)
     for a, b in truth:
         true_fatigued |= (t >= a) & (t < b)
@@ -46,7 +46,7 @@ def evaluate(row, profile, trajectory):
         "found_onset_s": found[0][0] if found else None,
         "onset_error_s": found[0][0] - truth[0][0] if truth and found else None,
         "true_warmup_end_s": true_warmup,
-        "found_warmup_end_s": profile["warmup_end_time"],
+        "found_warmup_end_s": profile["warmup_end_s"],
         "window_agreement_pct": round(100 * float((trajectory["is_fatigued"].to_numpy() == true_fatigued).mean()), 1),
         "slope_check_passed": profile["slope_check_passed"],
     }

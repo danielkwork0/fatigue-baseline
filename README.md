@@ -119,6 +119,44 @@ Each recording adds about 0.8 MB per 50 minutes (a 100 Hz single-channel trace f
 7. **States.** Robust z against the baseline. Elevated segments before the first alert one → `warmup`; any later elevated segment → `fatigued`, so recoveries produce separate episodes.
 8. **1/f check.** The aperiodic exponent should be lower (flatter, more aroused) in the baseline than in the rest of the session (one-sided Mann-Whitney, p < 0.05). A failed check is flagged in the dashboard: expected when someone never tires, worth a look otherwise.
 
+## Units
+
+| Name | Unit |
+|---|---|
+| `time_s`, `fatigue_onset_s`, `warmup_end_s`, `fatigue_episodes_s`, `duration_s`, annotation onsets | s from the first sample |
+| `theta_power_v2`, `alpha_power_v2`, `beta_power_v2` | V² (Welch PSD in V²/Hz integrated over the band, averaged over ROI channels) |
+| `ptp_uv` | µV, max over ROI channels |
+| `individual_alpha_frequency_hz`, `bands` | Hz |
+| `raw_fatigue_index` | ratio (θ+α)/β, unitless |
+| `personalized_z_score`, `smoothed_z` | robust z of log index vs the alert baseline (1.4826 · MAD), unitless |
+| `aperiodic_exponent` | 1/f exponent χ in PSD ∝ 1/f^χ, unitless |
+| `*_percentage` | % of 10 s windows |
+
+## Assumptions
+
+- Fatigue shows up in posterior EEG as more θ+α relative to β and a steeper 1/f slope.
+- Every recording contains an alert stretch covering at least 20 % of the session (`baseline_percentile`), and the alert state is the lowest-index part of the session.
+- Fatigue changes slowly: states are assigned per stationary segment (at least 60 s, `min_segment_s`), not per window.
+- The alpha peak measured in the alert baseline is the person's individual alpha frequency, and one IAF holds for the whole session.
+- Windows over 150 µV peak-to-peak and windows touching a `BAD_*` annotation are artifacts and are left out. EOG regression removes enough eye activity that slow eye movements don't pass as θ.
+
+## Limitations
+
+- Only tested on simulated EEG (`fatigue_baseline/simulate.py`, `data/01_raw/sim`). The simulator is built on the same assumptions as the method, so good scores there show the code does what it was designed to do, not that it measures fatigue in real people. There is no validation against behaviour (reaction times, lapses) or real recordings.
+- The simulated fatigue effect is large (fatigued segments sit at z ≈ 10–100), so `z_threshold` and `baseline_percentile` have no effect on the simulated scores (`scripts/results.txt`). How they behave on borderline real data is unknown.
+- Onsets come out about 27 s off on average, late in 6 of 7 recordings (`scripts/evaluate_sim.py`). A likely cause is the 60 s minimum segment: 30 s gives 10 s mean error, 120 s gives 36 s (`scripts/sensitivity.py`). Change points also sit on the 5 s window grid.
+- Someone tired for the whole session has no alert baseline, so their fatigue is invisible: everything is scored against their own most alert stretch. Results are relative to each person and can't be compared between people as absolute levels.
+- The 1/f check fails, as expected, for sessions with no fatigue (sub-05 ses-02), so a failed check alone doesn't mean the baseline is wrong.
+- The dashboard recomputes states with a JavaScript port of steps 4–7, checked to agree with Python on > 98 % of windows (not 100 %). IAF and bands are not recomputed in the browser.
+
+## AI use
+
+<!-- Course requirement: the prompts used and your own evaluation of what the AI produced. -->
+
+| Part | Prompt | What the AI produced | How it was checked / what was changed |
+|---|---|---|---|
+| | | | |
+
 ## Configuration
 
 Algorithm defaults live in `src/fatigue_baseline/defaults.yaml`. A run profile picks the data and overrides any of them:

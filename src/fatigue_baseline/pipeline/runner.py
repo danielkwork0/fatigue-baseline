@@ -51,10 +51,10 @@ def run_pipeline(raw, cfg):
     state = pd.Series(state).ffill().bfill().to_numpy()
 
     trajectory = pd.DataFrame({
-        "time": centers,
+        "time_s": centers,
         "valid": valid,
         "ptp_uv": ptp * 1e6,
-        **{f"{name}_power": values for name, values in power.items()},
+        **{f"{name}_power_v2": values for name, values in power.items()},
         "raw_fatigue_index": raw_index,
         "aperiodic_exponent": exponent,
         "personalized_z_score": z,
@@ -67,20 +67,20 @@ def run_pipeline(raw, cfg):
     })
 
     episodes = s6_classify.fatigue_episodes(centers, state, cfg.step_s, raw.times[-1])
-    warmup_times = trajectory.loc[trajectory["is_warmup"], "time"]
+    warmup_times = trajectory.loc[trajectory["is_warmup"], "time_s"]
     profile = {
-        "individual_alpha_frequency": iaf,
+        "individual_alpha_frequency_hz": round(iaf, 2) if iaf is not None else None,
         "bands": {name: [round(lo, 1), round(hi, 1)] for name, (lo, hi) in bands.items()},
         "baseline_log_median": med,
         "baseline_log_mad": mad,
         "baseline_n_windows": int(is_baseline.sum()),
-        "fatigue_onset_time": episodes[0][0] if episodes else None,
-        "fatigue_episodes": episodes,
+        "fatigue_onset_s": episodes[0][0] if episodes else None,
+        "fatigue_episodes_s": episodes,
         "n_fatigue_episodes": len(episodes),
         "recovered": bool(episodes) and episodes[-1][1] < raw.times[-1],
-        "warmup_end_time": float(warmup_times.iloc[-1] + cfg.step_s / 2) if len(warmup_times) else None,
-        "valid_epochs_percentage": float(100 * valid.mean()),
-        "fatigued_percentage": float(100 * trajectory["is_fatigued"].mean()),
+        "warmup_end_s": float(warmup_times.iloc[-1] + cfg.step_s / 2) if len(warmup_times) else None,
+        "valid_epochs_percentage": round(float(100 * valid.mean()), 1),
+        "fatigued_percentage": round(float(100 * trajectory["is_fatigued"].mean()), 1),
         "n_change_points": int(segment.max()),
         **s7_validate.slope_sanity_check(exponent[valid], is_baseline[valid], cfg),
     }

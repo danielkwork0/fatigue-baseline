@@ -11,7 +11,7 @@ STATE_COLORS = {FATIGUED: "#d1495b", WARMUP: "#edae49"}
 
 
 def trajectory_figure(trajectory, profile, cfg):
-    minutes = trajectory["time"] / 60
+    minutes = trajectory["time_s"] / 60
     fig, (ax_z, ax_exp) = plt.subplots(2, 1, figsize=(11, 6), sharex=True, constrained_layout=True)
     for state, color in STATE_COLORS.items():
         ax_z.fill_between(minutes, 0, 1, where=trajectory["fatigue_state"] == state, color=color, alpha=0.2,
@@ -22,12 +22,13 @@ def trajectory_figure(trajectory, profile, cfg):
     ax_z.axhline(cfg.z_threshold, color="#d1495b", ls="--", lw=1, label=f"threshold z={cfg.z_threshold}")
     ax_z.scatter(minutes[trajectory["is_baseline"]], [ax_z.get_ylim()[0]] * trajectory["is_baseline"].sum(),
                  marker="|", color="#00798c", label="baseline windows")
-    if profile["fatigue_onset_time"] is not None:
-        ax_z.axvline(profile["fatigue_onset_time"] / 60, color="#d1495b", lw=2)
+    if profile["fatigue_onset_s"] is not None:
+        ax_z.axvline(profile["fatigue_onset_s"] / 60, color="#d1495b", lw=2)
+    ax_z.set_title(f"Personalized fatigue index (z vs alert baseline) and 1/f exponent per {cfg.window_s:g} s window")
     ax_z.set_ylabel("personalized z of log((θ+α)/β)")
     ax_z.legend(loc="upper left", fontsize=8, ncol=3)
     ax_exp.plot(minutes, trajectory["aperiodic_exponent"], color="#30638e", lw=0.8)
-    ax_exp.set_ylabel("1/f exponent")
+    ax_exp.set_ylabel("1/f exponent (unitless)")
     ax_exp.set_xlabel("time (min)")
     return fig
 

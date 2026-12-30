@@ -40,14 +40,14 @@ def _payload(path):
 def test_results_api(results):
     assert len(results) == 2 and not results.failed
     assert results["sub-01_task-sart"].subject == "01"
-    assert abs(results.summary.loc["sub-01_task-sart", "fatigue_onset_time"] - 12 * 60) < ONSET_TOLERANCE_S
+    assert abs(results.summary.loc["sub-01_task-sart", "fatigue_onset_s"] - 12 * 60) < ONSET_TOLERANCE_S
     assert results.summary.loc["sub-02_task-sart", "n_fatigue_episodes"] == 0
     assert set(results.trajectories["recording"]) == {"sub-01_task-sart", "sub-02_task-sart"}
 
 
 def test_events_relative_to_first_sample(results):
     rec = results["sub-01_task-sart"]
-    assert rec.events["onset"].iloc[0] == pytest.approx(rec.profile["fatigue_onset_time"], abs=1e-6)
+    assert rec.events["onset"].iloc[0] == pytest.approx(rec.profile["fatigue_onset_s"], abs=1e-6)
     assert list(rec.events.columns) == ["onset", "duration", "trial_type"]
 
 
