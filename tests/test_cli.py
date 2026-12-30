@@ -134,3 +134,10 @@ def test_default_output_is_primary_data(bids_root, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     main([str(bids_root), "--subject", "02", "--no-report", "--no-open"])
     assert (tmp_path / "data" / "03_primary" / bids_root.name / "summary.tsv").exists()
+
+
+def test_cli_requires_a_dataset(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        main(["--no-open"])
+    assert exc.value.code == 2

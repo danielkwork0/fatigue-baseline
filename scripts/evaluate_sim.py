@@ -61,7 +61,7 @@ def load_outputs(out_dir, rec_id):
 
 def main():
     parser = argparse.ArgumentParser(description="Compare a pipeline run on data/01_raw/sim with the simulation's ground truth.")
-    parser.add_argument("--output", type=Path, default=OUTPUT_DIR, help="folder written by `fatigue-baseline`")
+    parser.add_argument("--output", type=Path, default=OUTPUT_DIR, help="folder written by `fatigue-baseline data/01_raw/sim`")
     args = parser.parse_args()
 
     rows = [evaluate(row, *load_outputs(args.output, recording_id(row))) for _, row in load_ground_truth().iterrows()]

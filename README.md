@@ -11,12 +11,13 @@ results.dashboard()                 # writes and opens data/03_primary/my-bids/d
 results.save()                      # BIDS derivatives: trajectories, BAD_fatigue spans, profiles, QC reports
 ```
 
-Or from the shell, which does all three. With no arguments it runs `configs/default.yaml`:
+Or from the shell, which does all three. No dataset ships with the repo: point it at any BIDS EEG folder.
 
 ```bash
-fatigue-baseline                          # input/output/params from configs/default.yaml
-fatigue-baseline -c configs/my-study.yaml
-fatigue-baseline /data/my-bids --z-threshold 2.5
+fatigue-baseline /path/to/bids-dataset                       # → data/03_primary/<folder name>/, opens dashboard.html
+fatigue-baseline /path/to/bids-dataset --task sart --subject 01 02 -o results/my-run
+fatigue-baseline /path/to/bids-dataset --z-threshold 2.5 --no-open
+fatigue-baseline -c configs/my-study.yaml                    # same, with input/filters/params in a file (see configs/example.yaml)
 ```
 
 ## Project layout
@@ -24,10 +25,9 @@ fatigue-baseline /data/my-bids --z-threshold 2.5
 Organized as a pipe-and-filter project: the folders follow the pipeline's order, dependencies only point downward, and parameters live in YAML rather than in code.
 
 ```
-configs/default.yaml        run profile: input, output, filters, parameter overrides
-configs/pd-eeg.yaml         same, for the real PD-EEG dataset in ../Project/dataset
+configs/example.yaml        template run profile: input, output, filters, parameter overrides
 data/                       not tracked in git
-├── 01_raw/sim/             simulated BIDS dataset (+ sim_ground_truth.tsv)
+├── 01_raw/sim/             simulated BIDS dataset (+ sim_ground_truth.tsv), made by scripts/make_sim_dataset.py
 └── 03_primary/sim/         outputs of a run
 scripts/
 ├── make_sim_dataset.py     regenerates data/01_raw/sim
@@ -165,7 +165,7 @@ Algorithm defaults live in `src/fatigue_baseline/defaults.yaml`. A run profile p
 ```yaml
 # configs/my-study.yaml
 input: /data/my-bids
-output: data/03_primary/my-study
+output: data/03_primary/my-study   # or null for data/03_primary/<dataset folder>
 subjects: ["01", "02"]
 tasks: [sart]
 params:
@@ -180,7 +180,7 @@ results, out, dashboard = fb.run_experiment("configs/my-study.yaml")
 results = fb.run("/data/my-bids", config=fb.FatigueConfig(z_threshold=2.5))
 ```
 
-CLI flags override the profile: `--z-threshold`, `--reject-uv`, `--window`, `--step`, `--baseline-percentile`, `--roi`, `--fixed-bands`, plus `--subject`, `--session`, `--task`, `-o`, `--no-report`, `--no-open`. Each run writes its complete resolved profile to `<output>/config.yaml`; `fatigue-baseline -c <output>/config.yaml` reproduces it.
+Copy `configs/example.yaml` per study. A dataset folder given on the command line replaces `input`, and other CLI flags override the profile: `--z-threshold`, `--reject-uv`, `--window`, `--step`, `--baseline-percentile`, `--roi`, `--fixed-bands`, plus `--subject`, `--session`, `--task`, `-o`, `--no-report`, `--no-open`. Each run writes its complete resolved profile to `<output>/config.yaml`; `fatigue-baseline -c <output>/config.yaml` reproduces it.
 
 ## Output files
 
@@ -202,4 +202,4 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest -q
 ```
 
-Each pipeline step has its own test file (`tests/test_s1_preprocess.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fatigue_baseline/simulate.py`, sanity-checked in `test_simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python scripts/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. After `fatigue-baseline`, `python scripts/evaluate_sim.py` prints onset error, episode counts and per-window agreement against `sim_ground_truth.tsv`; `python scripts/sensitivity.py [--param ...]` repeats that while changing one parameter at a time (about 2.5 min for all). `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).
+Each pipeline step has its own test file (`tests/test_s1_preprocess.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fatigue_baseline/simulate.py`, sanity-checked in `test_simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python scripts/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. After `fatigue-baseline data/01_raw/sim`, `python scripts/evaluate_sim.py` prints onset error, episode counts and per-window agreement against `sim_ground_truth.tsv`; `python scripts/sensitivity.py [--param ...]` repeats that while changing one parameter at a time (about 2.5 min for all). `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).

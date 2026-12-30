@@ -1,17 +1,13 @@
 import argparse
 import sys
 from dataclasses import replace
-from pathlib import Path
 
 from .config import load_profile
 from .main import run_experiment
 
-DEFAULT_CONFIG = "configs/default.yaml"
-
 
 def _profile(args):
-    config = args.config or (DEFAULT_CONFIG if Path(DEFAULT_CONFIG).exists() else None)
-    profile = load_profile(config)
+    profile = load_profile(args.config)
     for key, value in (("input", args.bids_root), ("output", args.output), ("subjects", args.subject),
                        ("sessions", args.session), ("tasks", args.task)):
         if value is not None:
@@ -30,8 +26,8 @@ def _profile(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="fatigue-baseline", description="Personal EEG fatigue baseline for a BIDS dataset.")
-    parser.add_argument("bids_root", nargs="?", help="overrides `input` in the config")
-    parser.add_argument("-c", "--config", help=f"run profile YAML (default: {DEFAULT_CONFIG} when it exists)")
+    parser.add_argument("bids_root", nargs="?", help="BIDS dataset folder (required unless the -c config sets `input`)")
+    parser.add_argument("-c", "--config", help="run profile YAML, see configs/example.yaml")
     parser.add_argument("-o", "--output", help="overrides `output` in the config (default: data/03_primary/<dataset>)")
     parser.add_argument("--subject", nargs="+", help="subject labels without 'sub-'")
     parser.add_argument("--session", nargs="+")
@@ -49,7 +45,7 @@ def main(argv=None):
 
     profile = _profile(args)
     if not profile.get("input"):
-        sys.exit("no input: pass a BIDS root or set `input` in the config")
+        parser.error("pass a BIDS dataset folder, or -c a config that sets `input`")
     try:
         results, out, path = run_experiment(profile, report=not args.no_report, open_browser=not args.no_open)
     except FileNotFoundError as exc:

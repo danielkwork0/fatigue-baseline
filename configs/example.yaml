@@ -1,0 +1,10 @@
+# Run with: fatigue-baseline -c configs/example.yaml
+# Copy this file per study. `input` can also be given on the command line instead.
+input: /path/to/bids-dataset
+output: null            # default: data/03_primary/<dataset folder name>
+subjects: null          # e.g. ["01", "02"]
+sessions: null
+tasks: null             # e.g. [sart]
+params:                 # any field from src/fatigue_baseline/defaults.yaml
+  z_threshold: 2.0
+  baseline_percentile: 20.0
