@@ -10,6 +10,9 @@ ROOT = Path(__file__).resolve().parent.parent
 BAND_HZ = (1.0, 40.0)
 SFREQ = 250
 BAD_CHANNEL_Z = 5.0
+BAD_CHANNEL_WINDOW_S = 10.0
+# Filtered scalp EEG has an SD of tens of µV; a median far above that means a broken recording, not artifacts.
+MAX_EEG_SD_V = 100e-6
 ICA_VARIANCE = 0.99
 ICA_SEED = 42
 ICA_REJECT_V = 500e-6
@@ -29,9 +32,13 @@ def read_raw_bids_eeg(path):
 
 
 def bad_channels(raw):
-    # Robust z of each channel's SD after average reference; flat or noisy channels stand out on either side.
+    # Robust z of each channel's typical SD after average reference. The SD is the median over windows, so blinks
+    # and other bursts that ICA removes later don't mark a channel bad; flat or constantly noisy channels still do.
     ref = raw.copy().pick("eeg").set_eeg_reference("average", verbose=False)
-    sd = ref.get_data().std(axis=1)
+    data = ref.get_data()
+    w = int(BAD_CHANNEL_WINDOW_S * raw.info["sfreq"])
+    n = data.shape[1] // w
+    sd = np.median(data[:, :n * w].reshape(len(data), n, w).std(axis=2), axis=1)
     med = np.median(sd)
     z = (sd - med) / (1.4826 * np.median(np.abs(sd - med)))
     return [ch for ch, value in zip(ref.ch_names, z) if abs(value) > BAD_CHANNEL_Z]
@@ -40,6 +47,9 @@ def bad_channels(raw):
 def preprocess(raw):
     raw.pick(["eeg", "eog"]).load_data(verbose=False)
     raw.filter(*BAND_HZ, verbose=False).resample(SFREQ, verbose=False)
+    sd = np.median(raw.get_data(picks="eeg").std(axis=1))
+    if sd > MAX_EEG_SD_V:
+        raise ValueError(f"median EEG SD is {sd * 1e6:.0f} µV after filtering (> {MAX_EEG_SD_V * 1e6:g} µV)")
     raw.info["bads"] = bad_channels(raw)
     for name, (anode, cathode) in BIPOLAR_EOG.items():
         mne.set_bipolar_reference(raw, anode, cathode, name, drop_refs=False, copy=False, verbose=False)
@@ -68,9 +78,14 @@ def main():
     for path in sorted(args.input.rglob("sub-*_eeg.set")):
         if args.subject and path.name.split("_")[0][4:] not in args.subject:
             continue
-        raw, ica, eog_idx, best = preprocess(read_raw_bids_eeg(path))
-        # .fif, unlike .set, stores highpass, lowpass and the reference, so step 1 can check them.
         target = out / path.name.replace(".set", ".fif")
+        try:
+            raw, ica, eog_idx, best = preprocess(read_raw_bids_eeg(path))
+        except ValueError as exc:
+            target.unlink(missing_ok=True)
+            print(f"{path.stem}: skipped, {exc}")
+            continue
+        # .fif, unlike .set, stores highpass, lowpass and the reference, so step 1 can check them.
         raw.save(target, overwrite=True, verbose=False)
         print(f"{path.stem}: bads {raw.info['bads'] or '-'}, {ica.n_components_} ICA components, "
               f"removed {list(map(int, eog_idx))} (max |r| VEOG {best['VEOG']:.2f}, HEOG {best['HEOG']:.2f})")
