@@ -1,6 +1,6 @@
 # fatigue-baseline
 
-Self-calibrating personal EEG fatigue baseline for long cognitive sessions. EEG only, no ML, no training data: each recording is scored against its own most alert stretch, in bands set around that person's alpha peak.
+Self-calibrating personal EEG fatigue baseline for long cognitive sessions. EEG only, no ML, no training data: each recording is scored against its own most alert part, in bands set around that person's alpha peak.
 
 ## Input contract
 
@@ -130,7 +130,7 @@ Each recording adds about 0.8 MB per 50 minutes (a 100 Hz single-channel trace f
 2. **Windows.** 10 s, 5 s step. Windows overlapping an existing `BAD_*` annotation are skipped; windows over 150 µV peak-to-peak are excluded from scoring.
 3. **Individual bands.** The individual alpha frequency (IAF) is the strongest `specparam` peak in 7–14 Hz, read from the alert baseline of a first pass with standard bands, since alpha slows as people tire. α = IAF ± 2 Hz, θ = the 4 Hz below, β = α's upper edge to 30 Hz. With no alpha peak the standard 4–8 / 8–13 / 13–30 Hz are used.
 4. **Index.** `log((θ+α)/β)` per window from a Welch PSD.
-5. **Segments.** PELT change points (`ruptures`) split the session into stationary stretches.
+5. **Segments.** PELT change points (`ruptures`) split the session into stationary parts.
 6. **Baseline.** The lowest-index segments covering ≥ 20 % of the session; median + MAD. Whole segments rather than the lowest-ranked windows: the bottom tail of one noisy distribution has a truncated MAD, which inflates z and flags fatigue-free sessions.
 7. **States.** Robust z against the baseline. Elevated segments before the first alert one → `warmup`; any later elevated segment → `fatigued`, so recoveries produce separate episodes.
 8. **1/f check.** The aperiodic exponent should be lower (flatter, more aroused) in the baseline than in the rest of the session (one-sided Mann-Whitney, p < 0.05). Only non-overlapping windows enter the test (every 2nd at 10 s / 5 s), because overlapping windows share data and would make the p-value too small. A failed check is flagged in the dashboard: expected when someone never tires, worth a look otherwise.
@@ -151,7 +151,7 @@ Each recording adds about 0.8 MB per 50 minutes (a 100 Hz single-channel trace f
 ## Assumptions
 
 - Fatigue shows up in posterior EEG as more θ+α relative to β and a steeper 1/f slope.
-- Every recording contains an alert stretch covering at least 20 % of the session (`baseline_percentile`), and the alert state is the lowest-index part of the session.
+- Every recording contains an alert part covering at least 20 % of the session (`baseline_percentile`), and the alert state is the lowest-index part of the session.
 - Fatigue changes slowly: states are assigned per stationary segment (at least 60 s, `min_segment_s`), not per window.
 - The alpha peak measured in the alert baseline is the person's individual alpha frequency, and one IAF holds for the whole session.
 - The input is already cleaned (*Input contract*): in particular, slow eye movements were removed upstream, otherwise they pass as θ. Windows over 150 µV peak-to-peak and windows touching a `BAD_*` annotation are artifacts and are left out.
@@ -163,7 +163,7 @@ Each recording adds about 0.8 MB per 50 minutes (a 100 Hz single-channel trace f
 - The true onset is taken as the moment the simulated drowsiness reaches 10 % of its full effect (`ONSET_LEVEL` in `evaluation/evaluate_sim.py`), because the very start of a ramp is invisible to any detector. Against it, onsets come out about 62 s *early* on average (max 118 s, sub-07). The segment containing the ramp is split ahead of the 10 % point. Against the start of the ramp they are 36 s off. The 60 s minimum segment and the 5 s window grid limit how precisely an onset can be placed.
 - Window scores (sensitivity 99 %, specificity 97 %, Cohen's κ 0.94) leave out rejected windows, which only inherit a neighbour's state.
 - Over 30 null recordings (never tire), 0 had a false fatigue episode (95 % CI 0–12 %).
-- Someone tired for the whole session has no alert baseline, so their fatigue is invisible: everything is scored against their own most alert stretch. Results are relative to each person and can't be compared between people as absolute levels.
+- Someone tired for the whole session has no alert baseline, so their fatigue is invisible: everything is scored against their own most alert part. Results are relative to each person and can't be compared between people as absolute levels.
 - The 1/f check fails, as expected, for sessions with no fatigue (sub-05 ses-02), so a failed check alone doesn't mean the baseline is wrong.
 - The dashboard recomputes states with a JavaScript port of steps 4–7, checked to agree with Python on > 98 % of windows (not 100 %). IAF and bands are not recomputed in the browser.
 

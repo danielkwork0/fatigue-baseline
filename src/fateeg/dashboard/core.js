@@ -116,7 +116,7 @@ function analyzeSubject(subj, cfg) {
   const segIds = [...new Set(segValid)].sort((p, q) => p - q);
   const elevated = {};
   for (const s of segIds) elevated[s] = median(idx.filter(i => segment[i] === s).map(i => z[i])) > cfg.zThreshold;
-  // Warm-up is only the elevated run the session opens with; later elevated stretches are fatigue episodes.
+  // Warm-up is only the elevated run the session opens with; later elevated parts are fatigue episodes.
   const firstAlert = segIds.find(s => !elevated[s]) ?? segIds[segIds.length - 1] + 1;
   const segState = {};
   for (const s of segIds) segState[s] = elevated[s] ? (s < firstAlert ? "warmup" : "fatigued") : "alert";

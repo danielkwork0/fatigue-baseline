@@ -25,7 +25,7 @@ def test_detects_onset(seed):
     assert profile["slope_check_passed"]
 
 
-def test_groggy_start_is_warmup_not_baseline():
+def test_warmup_is_not_baseline():
     _, profile, annotations = estimate_personal_fatigue(simulate_session(warmup_min=10, onset_min=35, seed=1))
     assert abs(profile["warmup_end_s"] - 10 * 60) < ONSET_TOLERANCE_S
     assert abs(profile["fatigue_onset_s"] - 35 * 60) < ONSET_TOLERANCE_S

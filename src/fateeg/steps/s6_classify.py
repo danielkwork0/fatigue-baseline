@@ -8,7 +8,7 @@ FATIGUED = "fatigued"
 def classify_segments(z, segment, cfg):
     ids = np.unique(segment)
     elevated = {s: np.median(z[segment == s]) > cfg.z_threshold for s in ids}
-    # Warm-up is only the elevated run the session opens with; any later elevated stretch is fatigue,
+    # Warm-up is only the elevated run the session opens with; any later elevated part is fatigue,
     # including repeated episodes after the subject recovers.
     first_alert = next((s for s in ids if not elevated[s]), ids[-1] + 1)
     state = np.empty(len(z), dtype=object)

@@ -248,7 +248,7 @@
 <script src="core.js"></script>
 <script>
 const SVG_NS = "http://www.w3.org/2000/svg";
-const STATE_LABEL = { alert: "alert", warmup: "groggy start", fatigued: "tired" };
+const STATE_LABEL = { alert: "alert", warmup: "warm-up", fatigued: "tired" };
 const STRIP_COLOR = { warmup: "var(--warmup)", fatigued: "var(--fatigued)" };
 let COHORT, SUBJECTS;
 let state;
@@ -321,7 +321,7 @@ function runs(values, test) {
 function summaryText(subj, p) {
   const eps = p.episodes;
   const tired = eps.length ? `tired ${fmtEpisodes(eps, subj.duration)}` : "never tired";
-  return p.warmupEnd != null ? `groggy until ${fmtMin(p.warmupEnd)} · ${tired}` : tired;
+  return p.warmupEnd != null ? `warm-up until ${fmtMin(p.warmupEnd)} · ${tired}` : tired;
 }
 
 function drawSidebar(results) {
@@ -355,11 +355,11 @@ function drawStats(subj, r) {
   box.replaceChildren();
   const eps = p.episodes;
   stat(box, eps.length > 1 ? `Tired · ${eps.length} episodes` : "Tired", eps.length ? fmtEpisodes(eps, subj.duration) : "never",
-    eps.length ? `${p.fatiguedPct.toFixed(0)}% of the session${p.recovered ? " · recovered" : ""}` : "no stretch above threshold");
-  stat(box, "Groggy start until", p.warmupEnd != null ? fmtMin(p.warmupEnd) + " min" : "none",
-    p.warmupEnd != null ? "elevated before the first alert stretch" : "alert from the start");
+    eps.length ? `${p.fatiguedPct.toFixed(0)}% of the session${p.recovered ? " · recovered" : ""}` : "no part above threshold");
+  stat(box, "Warm-up until", p.warmupEnd != null ? fmtMin(p.warmupEnd) + " min" : "none",
+    p.warmupEnd != null ? "elevated before the first alert part" : "alert from the start");
   if (p.slopePassed == null) {
-    stat(box, "1/f check", "n/a", `whole session is one stable stretch · baseline ${fmtNum(p.baselineExponent, 2)}`);
+    stat(box, "1/f check", "n/a", `whole session is one stable part · baseline ${fmtNum(p.baselineExponent, 2)}`);
   } else {
     stat(box, "1/f check", p.slopePassed ? "confirmed" : "not confirmed",
       `baseline ${fmtNum(p.baselineExponent, 2)} vs rest ${fmtNum(p.restExponent, 2)} · p ${p.slopeP < 0.001 ? "< 0.001" : fmtNum(p.slopeP, 3)}`, p.slopePassed);
@@ -429,7 +429,7 @@ function drawChart(subj, r) {
   el("svg:line", { x1: m.l, x2: W - m.r, y1: ye(p.baselineExponent), y2: ye(p.baselineExponent), stroke: "var(--baseline)", "stroke-width": 1.5, "stroke-dasharray": "4 3" }, svg);
   el("svg:text", { x: W - m.r - 4, y: ye(p.baselineExponent) - 5, "text-anchor": "end", fill: "var(--baseline)", "font-size": 11, "font-weight": 600, text: `baseline median ${p.baselineExponent.toFixed(2)}`, ...halo }, svg);
 
-  const stripKey = [["alert", "var(--axis)"], ["baseline", "var(--baseline)"], ["groggy", "var(--warmup)"], ["tired", "var(--fatigued)"], ["artifact", "var(--muted)"]];
+  const stripKey = [["alert", "var(--axis)"], ["baseline", "var(--baseline)"], ["warm-up", "var(--warmup)"], ["tired", "var(--fatigued)"], ["artifact", "var(--muted)"]];
   el("svg:text", { x: m.l, y: lanes.strip.y0 - 8, fill: "var(--ink)", "font-size": 12, "font-weight": 600, text: "Trial state" }, svg);
   let kx = m.l + 84;
   for (const [label, color] of stripKey) {
@@ -547,7 +547,7 @@ const COLUMNS = [
   ["onset", "Tired from (min)", v => fmtNum(v, 1)],
   ["episodes", "Episodes", v => String(v)],
   ["tired", "Tired %", v => fmtNum(v, 0)],
-  ["warmup", "Groggy until (min)", v => fmtNum(v, 1)],
+  ["warmup", "Warm-up until (min)", v => fmtNum(v, 1)],
   ["slope", "1/f check", v => v == null ? "n/a" : v ? "✓" : "✗"],
 ];
 
@@ -567,7 +567,7 @@ function drawOverview(results) {
   stat(box, "Alpha peak", iafs.length ? `${median(iafs).toFixed(1)} Hz` : "—", iafs.length ? `range ${Math.min(...iafs).toFixed(1)}–${Math.max(...iafs).toFixed(1)} Hz` : "standard bands");
   const unconfirmed = rows.filter(r => r.slope === false).length, checked = rows.filter(r => r.slope != null).length;
   const na = n - checked;
-  const detail = [unconfirmed ? `${unconfirmed} not confirmed` : "all confirmed", na ? `${na} n/a (one stable stretch)` : ""].filter(Boolean).join(" · ");
+  const detail = [unconfirmed ? `${unconfirmed} not confirmed` : "all confirmed", na ? `${na} n/a (one stable part)` : ""].filter(Boolean).join(" · ");
   stat(box, "1/f check", `${checked - unconfirmed} / ${checked}`, detail, unconfirmed === 0);
 
   drawRaster(results);
@@ -584,7 +584,7 @@ function drawRaster(results) {
   const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Fatigue state over time for every recording" }, box);
   el("svg:text", { x: m.l, y: 14, fill: "var(--ink)", "font-size": 12, "font-weight": 600, text: "State over time" }, svg);
   let kx = m.l + 104;
-  for (const [label, color] of [["alert", "var(--axis)"], ["groggy start", "var(--warmup)"], ["tired", "var(--fatigued)"], ["artifact", "var(--muted)"]]) {
+  for (const [label, color] of [["alert", "var(--axis)"], ["warm-up", "var(--warmup)"], ["tired", "var(--fatigued)"], ["artifact", "var(--muted)"]]) {
     el("svg:rect", { x: kx, y: 5, width: 9, height: 9, rx: 2, fill: color }, svg);
     el("svg:text", { x: kx + 13, y: 13, fill: "var(--muted)", "font-size": 11, text: label }, svg);
     kx += 13 + label.length * 6.2 + 14;

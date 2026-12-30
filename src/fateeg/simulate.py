@@ -18,7 +18,7 @@ def colored_noise(n, sfreq, exponent, rng):
 
 
 def drowsiness(t, duration, warmup_min=0, onset_min=None, episodes=()):
-    # 1 = drowsy, 0 = alert: optional groggy start, transient drowsy episodes with recovery,
+    # 1 = drowsy, 0 = alert: optional warm-up at the start, transient drowsy episodes with recovery,
     # and an optional final fatigue ramp that lasts until the end.
     level = np.zeros_like(t)
     if warmup_min:

@@ -11,8 +11,11 @@ BAND_HZ = (1.0, 40.0)
 SFREQ = 250
 BAD_CHANNEL_Z = 5.0
 BAD_CHANNEL_WINDOW_S = 10.0
-# Filtered scalp EEG has an SD of tens of µV; a median far above that means a broken recording, not artifacts.
-MAX_EEG_SD_V = 100e-6
+# Filtered scalp EEG has an SD of tens of µV; a window where any channel is far above that holds an
+# amplifier/cable transient (often on all channels at once), which would otherwise dominate ICA.
+TRANSIENT_SD_V = 500e-6
+MAX_BAD_FRACTION = 0.5
+MAX_CLEAN_SD_V = 100e-6
 ICA_VARIANCE = 0.99
 ICA_SEED = 42
 ICA_REJECT_V = 500e-6
@@ -31,14 +34,35 @@ def read_raw_bids_eeg(path):
     return raw
 
 
-def bad_channels(raw):
-    # Robust z of each channel's typical SD after average reference. The SD is the median over windows, so blinks
-    # and other bursts that ICA removes later don't mark a channel bad; flat or constantly noisy channels still do.
-    ref = raw.copy().pick("eeg").set_eeg_reference("average", verbose=False)
-    data = ref.get_data()
-    w = int(BAD_CHANNEL_WINDOW_S * raw.info["sfreq"])
+def window_sd(data, sfreq):
+    w = int(BAD_CHANNEL_WINDOW_S * sfreq)
     n = data.shape[1] // w
-    sd = np.median(data[:, :n * w].reshape(len(data), n, w).std(axis=2), axis=1)
+    return data[:, :n * w].reshape(len(data), n, w).std(axis=2)
+
+
+def typical_sd(data, sfreq):
+    # Median SD over 10 s windows per channel: a few huge transients (blinks, cable hits) don't move it.
+    return np.median(window_sd(data, sfreq), axis=1)
+
+
+def mark_transients(raw):
+    # Annotated spans are skipped by ICA fitting, EOG matching and the fateeg windows alike.
+    # Bad channels are excluded, or one broken channel would make every window look like a transient.
+    bad = window_sd(raw.get_data(picks="eeg", exclude="bads"), raw.info["sfreq"]).max(axis=0) > TRANSIENT_SD_V
+    if bad.mean() > MAX_BAD_FRACTION:
+        raise ValueError(f"{100 * bad.mean():.0f} % of {BAD_CHANNEL_WINDOW_S:g} s windows have a channel SD "
+                         f"> {TRANSIENT_SD_V * 1e6:g} µV")
+    onsets = np.flatnonzero(bad) * BAD_CHANNEL_WINDOW_S
+    raw.set_annotations(raw.annotations + mne.Annotations(onsets, BAD_CHANNEL_WINDOW_S, "BAD_amplitude",
+                                                          orig_time=raw.annotations.orig_time))
+    return int(bad.sum())
+
+
+def bad_channels(raw):
+    # Robust z of each channel's typical SD after average reference, so blinks that ICA removes later don't mark
+    # a channel bad; flat or constantly noisy channels still do.
+    ref = raw.copy().pick("eeg").set_eeg_reference("average", verbose=False)
+    sd = typical_sd(ref.get_data(), raw.info["sfreq"])
     med = np.median(sd)
     z = (sd - med) / (1.4826 * np.median(np.abs(sd - med)))
     return [ch for ch, value in zip(ref.ch_names, z) if abs(value) > BAD_CHANNEL_Z]
@@ -47,10 +71,8 @@ def bad_channels(raw):
 def preprocess(raw):
     raw.pick(["eeg", "eog"]).load_data(verbose=False)
     raw.filter(*BAND_HZ, verbose=False).resample(SFREQ, verbose=False)
-    sd = np.median(raw.get_data(picks="eeg").std(axis=1))
-    if sd > MAX_EEG_SD_V:
-        raise ValueError(f"median EEG SD is {sd * 1e6:.0f} µV after filtering (> {MAX_EEG_SD_V * 1e6:g} µV)")
     raw.info["bads"] = bad_channels(raw)
+    n_transients = mark_transients(raw)
     for name, (anode, cathode) in BIPOLAR_EOG.items():
         mne.set_bipolar_reference(raw, anode, cathode, name, drop_refs=False, copy=False, verbose=False)
     raw.set_channel_types(dict.fromkeys(BIPOLAR_EOG, "eog"), verbose=False)
@@ -61,8 +83,11 @@ def preprocess(raw):
     eog_idx, scores = ica.find_bads_eog(raw, ch_name=list(BIPOLAR_EOG), measure="correlation", threshold=EOG_THRESHOLD, verbose=False)
     ica.apply(raw, exclude=eog_idx, verbose=False)
     raw.pick("eeg", exclude=[])
+    sd = np.median(raw.get_data(picks="eeg", reject_by_annotation="omit").std(axis=1))
+    if sd > MAX_CLEAN_SD_V:
+        raise ValueError(f"median channel SD is {sd * 1e6:.0f} µV after cleaning (> {MAX_CLEAN_SD_V * 1e6:g} µV)")
     best = {name: float(np.abs(s).max()) for name, s in zip(BIPOLAR_EOG, scores)}
-    return raw, ica, eog_idx, best
+    return raw, ica, eog_idx, best, n_transients
 
 
 def main():
@@ -80,14 +105,14 @@ def main():
             continue
         target = out / path.name.replace(".set", ".fif")
         try:
-            raw, ica, eog_idx, best = preprocess(read_raw_bids_eeg(path))
+            raw, ica, eog_idx, best, n_transients = preprocess(read_raw_bids_eeg(path))
         except ValueError as exc:
             target.unlink(missing_ok=True)
             print(f"{path.stem}: skipped, {exc}")
             continue
         # .fif, unlike .set, stores highpass, lowpass and the reference, so step 1 can check them.
         raw.save(target, overwrite=True, verbose=False)
-        print(f"{path.stem}: bads {raw.info['bads'] or '-'}, {ica.n_components_} ICA components, "
+        print(f"{path.stem}: {n_transients} transient windows, bads {raw.info['bads'] or '-'}, {ica.n_components_} ICA components, "
               f"removed {list(map(int, eog_idx))} (max |r| VEOG {best['VEOG']:.2f}, HEOG {best['HEOG']:.2f})")
     print(f"→ {out}")
 

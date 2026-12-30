@@ -26,7 +26,7 @@ RECORDINGS = [
     dict(subject="02", session=None, duration_min=40, sfreq=250, onset_min=None, seed=12,
          note="null: never tires, expect 0 episodes"),
     dict(subject="03", session=None, duration_min=45, sfreq=250, onset_min=32, warmup_min=6, seed=13,
-         note="groggy start (warmup) then late fatigue"),
+         note="warm-up at the start, then late fatigue"),
     dict(subject="04", session=None, duration_min=45, sfreq=250, onset_min=None, episodes=[(14, 19), (30, 35)], seed=14,
          note="two transient drowsy episodes with recovery, no final ramp"),
     dict(subject="05", session="01", duration_min=35, sfreq=500, onset_min=18, seed=15,

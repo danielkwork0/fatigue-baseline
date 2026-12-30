@@ -32,7 +32,8 @@ def _entry(rec):
     return {
         "id": rec.id,
         "subject": rec.subject,
-        "label": rec.id if rec.subject else "",
+        # The sidebar already shows sub-<subject>; keep only the rest of the file name (e.g. ses/task) as the label.
+        "label": rec.id.removeprefix(f"sub-{rec.subject}").removeprefix(rec.subject).lstrip("_-") if rec.subject else "",
         "duration": rec.duration,
         "traceChannel": rec.trace_channel,
         "trace": base64.b64encode(q.tobytes()).decode(),
