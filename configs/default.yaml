@@ -1,0 +1,8 @@
+input: data/01_raw/sim
+output: data/03_primary/sim
+subjects: null
+sessions: null
+tasks: null
+params:
+  z_threshold: 2.0
+  baseline_percentile: 20.0

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fatigue-baseline"
+version = "0.1.0"
+description = "Self-calibrating personal EEG fatigue baseline for BIDS datasets"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["mne>=1.6", "mne-bids>=0.15", "numpy", "scipy", "pandas", "specparam>=2.0.0rc1", "ruptures", "matplotlib", "pyyaml"]
+
+[project.optional-dependencies]
+dev = ["pytest", "pybv"]
+
+[project.scripts]
+fatigue-baseline = "fatigue_baseline.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+fatigue_baseline = ["defaults.yaml", "dashboard/index.html", "dashboard/core.js"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::RuntimeWarning", "ignore::FutureWarning"]

@@ -1,0 +1,161 @@
+# fatigue-baseline
+
+Self-calibrating personal EEG fatigue baseline for long cognitive sessions. EEG only, no ML, no training data: each recording is scored against its own most alert stretch, in bands set around that person's alpha peak.
+
+```python
+import fatigue_baseline as fb
+
+results = fb.run("/data/my-bids")   # every EEG recording in a BIDS dataset
+results.summary                     # one row per recording (pandas)
+results.dashboard()                 # writes and opens data/03_primary/my-bids/dashboard.html
+results.save()                      # BIDS derivatives: trajectories, BAD_fatigue spans, profiles, QC reports
+```
+
+Or from the shell, which does all three. With no arguments it runs `configs/default.yaml`:
+
+```bash
+fatigue-baseline                          # input/output/params from configs/default.yaml
+fatigue-baseline -c configs/my-study.yaml
+fatigue-baseline /data/my-bids --z-threshold 2.5
+```
+
+## Project layout
+
+Organized as a pipe-and-filter project: the folders follow the pipeline's order, dependencies only point downward, and parameters live in YAML rather than in code.
+
+```
+configs/default.yaml        run profile: input, output, filters, parameter overrides
+data/                       not tracked in git
+├── 01_raw/sim/             simulated BIDS dataset (+ sim_ground_truth.tsv)
+└── 03_primary/sim/         outputs of a run
+scripts/make_sim_dataset.py regenerates data/01_raw/sim
+src/fatigue_baseline/
+├── main.py                 orchestrator: run, analyze, run_experiment, Results
+├── cli.py                  shell entry point → main.run_experiment
+├── config.py               FatigueConfig, filled from defaults.yaml; load_profile
+├── defaults.yaml           every algorithm parameter and its default
+├── bids.py                 find and read BIDS recordings
+├── pipeline/runner.py      run_pipeline: steps 1–7 in order, one recording
+├── steps/
+│   ├── s1_preprocess.py    filter, reference, EOG regression, ROI, resample
+│   ├── s2_spectra.py       10 s windows, peak-to-peak, Welch PSD, 1/f exponent
+│   ├── s3_features.py      band powers, individual alpha frequency, (θ+α)/β
+│   ├── s4_segment.py       PELT change points
+│   ├── s5_baseline.py      alert-segment baseline, robust z
+│   ├── s6_classify.py      alert / warmup / fatigued, episodes
+│   └── s7_validate.py      1/f sanity check
+├── export/
+│   ├── files.py            BIDS-style derivative files, summary.tsv, config.yaml
+│   ├── report.py           mne.Report QC figure
+│   ├── dashboard.py        self-contained dashboard.html
+│   └── mne.py              BAD_* annotations, epoch metadata
+└── dashboard/              index.html + core.js (JS port of steps 4–7)
+tests/                      test_s1…test_s7 per step, test_runner, test_cli
+```
+
+Dependency flow is `cli → main → pipeline → steps → config`. Steps never import each other or anything above them, and `export` only reads results.
+
+## Install
+
+```bash
+pip install -e .          # from a clone of this repo
+```
+
+Python ≥ 3.10. Pulls in MNE, MNE-BIDS, specparam and ruptures.
+
+## Working with results
+
+```python
+results = fb.run("/data/my-bids", subjects=["01", "02"], tasks=["sart"])
+
+rec = results["sub-01_ses-1_task-sart"]
+rec.trajectory          # one row per 10 s window: band powers, index, z, 1/f exponent, state
+rec.profile             # alpha peak, bands, baseline, onset, episodes, 1/f check
+rec.annotations         # mne.Annotations: BAD_fatigue / BAD_warmup
+rec.events              # same spans as an events.tsv-style DataFrame
+
+results.trajectories    # every window of every recording, long format, for group stats
+results.failed          # recordings that couldn't be processed, with the error
+```
+
+Drop tired trials, or keep them with fatigue as a covariate:
+
+```python
+raw.set_annotations(raw.annotations + rec.annotations)
+epochs = mne.Epochs(raw, events, reject_by_annotation=True)   # BAD_fatigue / BAD_warmup trials dropped
+epochs = rec.add_metadata(epochs, raw)                        # adds fatigue_z, fatigue_state, is_fatigued
+```
+
+Not BIDS? Pass `mne.io.Raw` objects directly:
+
+```python
+results = fb.run({"P01": raw1, "P02": raw2})
+results.dashboard("fatigue.html")
+```
+
+Single recording: `fb.analyze(raw)`, or the lower-level `fb.estimate_personal_fatigue(raw)` → `(trajectory, profile, annotations)`.
+
+## Dashboard
+
+One self-contained HTML file with all data inside, no server needed. It opens on a cohort overview: every recording's state over time, cohort stats, and a sortable summary table. Click a recording to see its fatigue score, 1/f exponent, trial states and raw EEG for any 10 s window next to a typical alert window.
+
+The threshold slider recomputes everything in the browser, and **Download summary.tsv** exports the table at the current threshold. The files from `save()` always reflect the threshold the run used.
+
+Each recording adds about 0.8 MB per 50 minutes (a 100 Hz single-channel trace for the trial viewer).
+
+## Method
+
+1. **Preprocess.** 1–40 Hz, average reference, EOG regression when EOG channels exist, parieto-occipital ROI, `bads` excluded, resampled to 250 Hz.
+2. **Windows.** 10 s, 5 s step. Windows overlapping an existing `BAD_*` annotation are skipped; windows over 150 µV peak-to-peak are excluded from scoring.
+3. **Individual bands.** The individual alpha frequency (IAF) is the strongest `specparam` peak in 7–14 Hz, read from the alert baseline of a first pass with standard bands, since alpha slows as people tire. α = IAF ± 2 Hz, θ = the 4 Hz below, β = α's upper edge to 30 Hz. With no alpha peak the standard 4–8 / 8–13 / 13–30 Hz are used.
+4. **Index.** `log((θ+α)/β)` per window from a Welch PSD.
+5. **Segments.** PELT change points (`ruptures`) split the session into stationary stretches.
+6. **Baseline.** The lowest-index segments covering ≥ 20 % of the session; median + MAD. Whole segments rather than the lowest-ranked windows: the bottom tail of one noisy distribution has a truncated MAD, which inflates z and flags fatigue-free sessions.
+7. **States.** Robust z against the baseline. Elevated segments before the first alert one → `warmup`; any later elevated segment → `fatigued`, so recoveries produce separate episodes.
+8. **1/f check.** The aperiodic exponent should be lower (flatter, more aroused) in the baseline than in the rest of the session (one-sided Mann-Whitney, p < 0.05). A failed check is flagged in the dashboard: expected when someone never tires, worth a look otherwise.
+
+## Configuration
+
+Algorithm defaults live in `src/fatigue_baseline/defaults.yaml`. A run profile picks the data and overrides any of them:
+
+```yaml
+# configs/my-study.yaml
+input: /data/my-bids
+output: data/03_primary/my-study
+subjects: ["01", "02"]
+tasks: [sart]
+params:
+  z_threshold: 2.5
+  individual_alpha: false
+  roi: [Pz, POz, Oz]
+```
+
+```python
+results, out, dashboard = fb.run_experiment("configs/my-study.yaml")
+# or, without a file:
+results = fb.run("/data/my-bids", config=fb.FatigueConfig(z_threshold=2.5))
+```
+
+CLI flags override the profile: `--z-threshold`, `--reject-uv`, `--window`, `--step`, `--baseline-percentile`, `--roi`, `--fixed-bands`, plus `--subject`, `--session`, `--task`, `-o`, `--no-report`, `--no-open`. Each run writes its complete resolved profile to `<output>/config.yaml`; `fatigue-baseline -c <output>/config.yaml` reproduces it.
+
+## Output files
+
+`results.save()` writes a BIDS derivative to `data/03_primary/<dataset folder>/` (relative to the working directory), or to the folder you pass:
+
+| File | |
+|---|---|
+| `sub-*/…_desc-fatigue_trajectory.tsv` | `rec.trajectory` |
+| `sub-*/…_desc-fatigue_annot.tsv` | `rec.events`, onsets in s from the first sample |
+| `sub-*/…_desc-fatigue_profile.json` | `rec.profile` |
+| `sub-*/…_desc-fatigue_qc.html` | `mne.Report` QC figure (skip with `report=False`) |
+| `summary.tsv` | `results.summary` |
+| `config.yaml` | the run profile: input, filters, every parameter |
+
+## Development
+
+```bash
+python -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest -q
+```
+
+Each pipeline step has its own test file (`tests/test_s1_preprocess.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`tests/simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python scripts/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).
