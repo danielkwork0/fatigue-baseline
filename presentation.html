@@ -1,0 +1,599 @@
+<title>fatigue-baseline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{
+  --paper:#f5f7fa;--card:#ffffff;--ink:#16202c;--muted:#5a6676;--faint:#d9dfe7;--grid:#e8ecf1;
+  --blue:#2a78d6;--orange:#eb6834;--green:#1baf7a;--truth:rgba(235,104,52,.13);
+  --code:#eef2f7;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --cond:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark;--paper:#10151c;--card:#171e27;--ink:#e6ebf1;--muted:#97a3b3;--faint:#2c3644;--grid:#222b37;
+  --blue:#4a92ea;--orange:#f07a4a;--green:#2cc48c;--truth:rgba(240,122,74,.16);--code:#1c2430;}}
+:root[data-theme="dark"]{
+  color-scheme:dark;--paper:#10151c;--card:#171e27;--ink:#e6ebf1;--muted:#97a3b3;--faint:#2c3644;--grid:#222b37;
+  --blue:#4a92ea;--orange:#f07a4a;--green:#2cc48c;--truth:rgba(240,122,74,.16);--code:#1c2430;}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);overflow:hidden}
+.stage{position:fixed;inset:0;display:grid;place-items:center;padding-inline:16px}
+.slide{position:absolute;left:50%;top:50%;width:1280px;height:720px;margin:-360px 0 0 -640px;
+  padding:64px 80px 70px;display:none;flex-direction:column;gap:28px;transform-origin:center}
+.slide.on{display:flex}
+@media (prefers-reduced-motion:no-preference){.slide.on{animation:in .35s ease-out}}
+@keyframes in{from{opacity:.0;transform:var(--sc) translateY(8px)}to{opacity:1;transform:var(--sc)}}
+.eyebrow{font-family:var(--mono);font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1,h2{font-family:var(--cond);font-weight:600;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:86px;line-height:1}
+h2{font-size:46px;line-height:1.08}
+p,li{font-size:23px;line-height:1.45;margin:0}
+.lead{font-size:27px;color:var(--muted);max-width:30em}
+ul{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:12px}
+li::marker{color:var(--muted)}
+.row{display:flex;gap:44px;flex:1;min-height:0}
+.col{flex:1;display:flex;flex-direction:column;gap:18px;min-width:0}
+code,.mono{font-family:var(--mono)}
+pre{font-family:var(--mono);font-size:18px;line-height:1.55;background:var(--code);padding:20px 24px;border-radius:6px;margin:0;white-space:pre;overflow:hidden}
+pre .c{color:var(--muted)}
+b.a{color:var(--blue)}b.w{color:var(--green)}b.f{color:var(--orange)}
+.k{font-weight:600}
+.note{font-size:17px;color:var(--muted);line-height:1.45}
+.dot{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:baseline}
+svg text{fill:var(--muted);font-family:var(--mono);font-size:13px}
+svg .ttl{fill:var(--ink);font-family:var(--sans);font-size:15px;font-weight:600}
+/* pipeline */
+.pipe{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}
+.step{border-top:3px solid var(--blue);padding-top:12px;display:flex;flex-direction:column;gap:8px}
+.step .n{font-family:var(--mono);font-size:14px;color:var(--muted)}
+.step .t{font-family:var(--cond);font-weight:600;font-size:22px;line-height:1.1}
+.step .d{font-size:15.5px;line-height:1.4;color:var(--muted)}
+.step.check{border-color:var(--green)}
+.deps{font-family:var(--mono);font-size:17px;color:var(--muted)}
+.deps span{color:var(--ink)}
+/* table */
+table{border-collapse:collapse;font-size:18px;width:100%;font-variant-numeric:tabular-nums}
+th{font-family:var(--mono);font-weight:500;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:right;padding:6px 10px;border-bottom:1px solid var(--faint)}
+td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--grid);font-family:var(--mono);font-size:17px}
+th:first-child,td:first-child{text-align:left}
+td.bad{color:var(--orange)}
+.stat{display:flex;gap:48px}
+.stat div{display:flex;flex-direction:column;gap:2px}
+.stat .v{font-family:var(--cond);font-size:56px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.stat .l{font-size:16px;color:var(--muted)}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:26px 44px}
+.choice div{display:flex;flex-direction:column;gap:6px}
+.choice h3{font-family:var(--cond);font-size:26px;font-weight:600;margin:0}
+.choice p{font-size:19px;color:var(--muted)}
+.foot{position:absolute;left:80px;right:80px;bottom:26px;display:flex;justify-content:space-between;font-family:var(--mono);font-size:13px;color:var(--muted)}
+/* chrome */
+.bar{position:fixed;left:0;right:0;bottom:0;height:3px;background:var(--grid)}
+.bar i{display:block;height:100%;background:var(--blue);width:0;transition:width .25s}
+.ctrl{position:fixed;right:16px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;gap:6px;align-items:center;font-family:var(--mono);font-size:13px;color:var(--muted)}
+.ctrl button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--faint);border-radius:4px;padding:5px 10px;cursor:pointer}
+.ctrl button:hover{border-color:var(--blue)}
+.ctrl button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.notes{position:fixed;left:16px;right:16px;bottom:calc(52px + env(safe-area-inset-bottom,0px));max-width:760px;margin:0 auto;background:var(--card);border:1px solid var(--faint);border-radius:6px;padding:14px 18px;font-size:15px;line-height:1.5;box-shadow:0 6px 24px rgba(0,0,0,.12)}
+.notes .tm{font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:6px;display:flex;justify-content:space-between}
+</style>
+<style>
+.io{display:grid;grid-template-columns:1fr auto 1fr;gap:28px;align-items:stretch;flex:1;min-height:0}
+.io .box{border:1px solid var(--faint);border-radius:6px;padding:22px 24px;display:flex;flex-direction:column;gap:12px;background:var(--card)}
+.io .mid{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;font-family:var(--mono);font-size:15px;color:var(--muted);text-align:center}
+.io .mid .core{font-family:var(--cond);font-size:28px;font-weight:600;color:var(--ink);border:2px solid var(--blue);border-radius:6px;padding:18px 22px}
+.io .arrow{font-size:34px;color:var(--muted)}
+.io ul{gap:8px}.io li{font-size:18px}
+.mini{display:flex;gap:6px;font-family:var(--mono);font-size:13px}
+.mini span{padding:4px 8px;border-radius:3px;color:var(--muted);border:1px solid var(--faint)}
+.mini span.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.mini span.on.g{background:var(--green);border-color:var(--green)}
+.why{border-left:3px solid var(--faint);padding-left:16px;display:flex;flex-direction:column;gap:6px}
+.why .eyebrow{font-size:13px}
+.why p{font-size:18px;color:var(--muted)}
+.fn{font-family:var(--mono);font-size:14px;color:var(--muted);text-transform:none;letter-spacing:0}
+.slide>svg{flex:none}
+.big{font-family:var(--mono);font-size:24px;background:var(--code);padding:14px 18px;border-radius:6px}
+</style>
+<div class="stage" id="stage">
+
+<section class="slide" data-notes="Hi. This is fatigue-baseline, a Python package that tracks fatigue in EEG during long cognitive sessions. The trace is real output from one simulated recording: blue is alert, orange is the two fatigue episodes it found. ~20 s.">
+  <div class="eyebrow">DS Python Workshop · final project</div>
+  <h1>fatigue-baseline</h1>
+  <p class="lead">A personal EEG fatigue score for long cognitive sessions. Each recording is scored against its own most alert stretch.</p>
+  <svg id="hero" viewBox="0 0 1120 250" style="width:100%;margin-top:auto"></svg>
+  <div class="note"><span class="dot" style="background:var(--blue)"></span>alert <span class="dot" style="background:var(--orange);margin-left:16px"></span>fatigued &nbsp;·&nbsp; sub-04 (simulated), log((θ+α)/β) per 10 s window, 45 min</div>
+</section>
+
+<section class="slide" data-notes="The problem. In a 40-minute SART or driving task people get tired, and late trials aren't comparable to early ones, but nobody marks which trials were tired. Fatigue EEG markers exist, more theta and alpha relative to beta, but absolute thresholds don't transfer because alpha power and peak frequency differ a lot between people. And we have no labels. So: compare each person to themselves. ~45 s.">
+  <div class="eyebrow">The problem</div>
+  <h2>Late trials in a long session aren't the same as early ones</h2>
+  <div class="row">
+    <div class="col">
+      <ul>
+        <li>Tired participants contaminate ERP and behavioural averages, and nobody marks which trials were tired.</li>
+        <li>The EEG marker is known: posterior θ and α rise relative to β as people tire.</li>
+        <li>Absolute thresholds don't transfer: alpha power and alpha peak frequency vary a lot between people.</li>
+        <li>No labels, so nothing to train a classifier on.</li>
+      </ul>
+    </div>
+    <div class="col" style="flex:.85;gap:22px">
+      <div class="eyebrow">So the constraints are</div>
+      <p><span class="k">EEG only.</span> No questionnaires, no reaction times.</p>
+      <p><span class="k">No ML, no training data.</span> Every step is a rule you can read and test.</p>
+      <p><span class="k">Personal.</span> The reference is the person's own alert stretch, in bands set around their own alpha peak.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-notes="The solution in one picture. Input is a BIDS dataset, or MNE Raw objects, already cleaned. The package never changes the signal. One call runs seven steps per recording. Output: per recording a trajectory with a state per 10 s window, a profile, and BAD_fatigue annotations that drop straight into MNE epoching. Plus summary.tsv and one HTML dashboard. Now the steps one by one. ~45 s.">
+  <div class="eyebrow">Our solution</div>
+  <h2>Cleaned EEG in, a fatigue state per 10 s window out</h2>
+  <div class="io">
+    <div class="box">
+      <div class="eyebrow">Input</div>
+      <p style="font-size:20px">BIDS EEG dataset, or <code>mne.io.Raw</code> objects. Already cleaned; never modified:</p>
+      <ul><li>band-pass 1–40 Hz</li><li>re-referenced</li><li>eye artifacts removed (ICA / EOG)</li><li>bad channels and <code>BAD_*</code> spans marked</li></ul>
+      <p class="note" style="margin-top:auto">Parameters: <code>defaults.yaml</code>, overridden by a run profile.</p>
+    </div>
+    <div class="mid">
+      <span class="arrow">→</span>
+      <div class="core">fateeg</div>
+      <span>7 steps<br>per recording</span>
+      <span class="arrow">→</span>
+    </div>
+    <div class="box">
+      <div class="eyebrow">Output</div>
+      <ul>
+        <li><code>trajectory.tsv</code> state + z per window</li>
+        <li><code>profile.json</code> alpha peak, bands, baseline, onset, episodes</li>
+        <li><code>annot.tsv</code> BAD_fatigue / BAD_warmup spans</li>
+        <li><code>summary.tsv</code>, QC report, <code>dashboard.html</code></li>
+      </ul>
+      <pre style="font-size:15px;padding:12px 16px;margin-top:auto">$ fateeg data/01_raw/sim
+<span class="c"># or</span> results = fb.run("/data/my-bids")</pre>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-step="1" data-notes="Step 1 only checks the input. It picks the parieto-occipital ROI, where fatigue alpha shows up, and drops bad channels. Here sub-06 has Pz and T8 marked bad, so 10 ROI channels remain. It warns, without changing anything, if the filter, reference or EOG look uncleaned. ~30 s.">
+  <div class="eyebrow">Step 1 · <span class="fn">s1_input_check.check_input</span></div>
+  <h2>Check the input, pick the ROI, change nothing</h2>
+  <div class="row">
+    <div class="col" style="flex:.9;align-items:center"><svg id="head" viewBox="0 0 440 440" style="width:100%;max-height:440px"></svg></div>
+    <div class="col" style="justify-content:center">
+      <p>Parieto-occipital ROI: 11 channels, <code>bads</code> excluded. sub-06 has Pz and T8 marked bad → 10 left.</p>
+      <div class="why"><div class="eyebrow">Warns when</div>
+        <p>highpass &lt; 0.5 Hz · lowpass &gt; 45 Hz · no reference recorded · EOG channels still present · no ROI channel found (then all good EEG)</p></div>
+      <p class="note">Warnings go into <code>profile["input_warnings"]</code> and <code>summary.tsv</code>. Raw data still runs, but scores aren't reliable.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-step="2" data-notes="Step 2 cuts the session into 10 s windows every 5 s. Windows touching a BAD annotation are skipped, windows over 150 microvolts peak-to-peak are excluded from scoring. For sub-06, with simulated movement artifacts, that's 91 percent valid. Each window gets a Welch PSD averaged over the ROI, and a 1/f exponent from specparam, used in step 7. ~30 s.">
+  <div class="eyebrow">Step 2 · <span class="fn">s2_spectra.make_windows / window_psd / aperiodic_exponent</span></div>
+  <h2>10 s windows, reject artifacts, one spectrum each</h2>
+  <svg id="ptp" viewBox="0 0 1120 300" style="width:100%"></svg>
+  <div class="row" style="flex:0 0 auto">
+    <div class="col"><p style="font-size:20px">Windows of 10 s, step 5 s. Touching <code>BAD_*</code> → skipped. Over 150 µV peak-to-peak → excluded. sub-06: <span class="k">91 % valid</span>.</p></div>
+    <div class="col"><p style="font-size:20px">Per window: Welch PSD (2 s segments, mean over ROI channels) and the aperiodic 1/f exponent χ (<code>specparam</code>).</p></div>
+  </div>
+</section>
+
+<section class="slide" data-step="3" data-notes="Step 3, features. The alpha peak is found with specparam in 7 to 14 Hz, on the alert baseline of a first pass, because alpha slows as people tire. Bands are set around it: alpha is IAF plus minus 2, theta the 4 Hz below, beta up to 30. The index is log of theta plus alpha over beta. On the spectrum you see why: tired, theta and alpha go up, beta goes down. ~40 s.">
+  <div class="eyebrow">Step 3 · <span class="fn">s3_features.individual_alpha_frequency / band_powers / fatigue_index</span></div>
+  <h2>Bands around the person's own alpha peak</h2>
+  <div class="row">
+    <div class="col" style="flex:1.3"><svg id="psd" viewBox="0 0 700 420" style="width:100%"></svg></div>
+    <div class="col" style="justify-content:center">
+      <p>IAF = strongest <code>specparam</code> peak in 7–14 Hz, read from the alert baseline of a first pass.</p>
+      <p>α = IAF ± 2 Hz, θ = the 4 Hz below, β = α's top to 30 Hz. No peak → 4–8 / 8–13 / 13–30 Hz.</p>
+      <div class="big">index = log((θ+α) / β)</div>
+      <p class="note">sub-03: IAF 10.01 Hz. Real sub-31 (ds004120): 11.17 Hz, so α = 9.2–13.2 Hz.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-step="4" data-notes="Step 4. Fatigue changes slowly, so instead of judging each window, PELT change-point detection from the ruptures package splits the index into stationary segments of at least 60 s. Dotted lines are change points, horizontal bars the segment medians. Everything after this works on segments. ~30 s.">
+  <div class="eyebrow">Step 4 · <span class="fn">s4_segment.detect_change_points</span></div>
+  <h2>Split the session into stationary segments</h2>
+  <svg id="seg" viewBox="0 0 1120 340" style="width:100%"></svg>
+  <p style="font-size:20px">PELT change points (<code>ruptures</code>), minimum segment 60 s. sub-03: 15 change points. States are decided per segment, not per window.</p>
+</section>
+
+<section class="slide" data-step="5" data-notes="Step 5, the baseline. Take segments from lowest index up until they cover 20 percent of the session. Median and MAD of those windows, then a robust z for every window. Whole segments, not the lowest 20 percent of windows: the bottom tail of one distribution has a squeezed MAD, which blew up z and flagged fatigue in sessions that had none. ~40 s.">
+  <div class="eyebrow">Step 5 · <span class="fn">s5_baseline.select_alert_segments / robust_baseline / personalized_z</span></div>
+  <h2>The alert baseline: lowest segments covering ≥ 20 %</h2>
+  <div class="row">
+    <div class="col" style="flex:1.5"><svg id="base" viewBox="0 0 760 380" style="width:100%"></svg></div>
+    <div class="col" style="justify-content:center">
+      <div class="big" style="font-size:18px">z = (index − median) / (1.4826 · MAD)</div>
+      <p style="font-size:20px">sub-03: 315 baseline windows, median 0.167, MAD 0.022.</p>
+      <div class="why"><div class="eyebrow">Why whole segments</div>
+        <p>The lowest 20 % of windows is the truncated tail of one distribution. Its MAD is too small, z inflates, and fatigue-free sessions got flagged.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-step="6" data-notes="Step 6. A segment is elevated if its median z is above 2. Elevated segments before the first alert one are warmup, so a groggy start isn't counted as fatigue. Any later elevated segment is fatigued, so a recovery gives separate episodes. sub-03 has both: warmup found ending at 377 s, true 360, and fatigue from 1952 s, true 1920. ~40 s.">
+  <div class="eyebrow">Step 6 · <span class="fn">s6_classify.classify_segments / fatigue_episodes</span></div>
+  <h2>Alert, warmup or fatigued, per segment</h2>
+  <svg id="cls" viewBox="0 0 1120 400" style="width:100%"></svg>
+  <p style="font-size:20px">Segment median z &gt; 2 = elevated. Before the first alert segment → <b class="w">warmup</b>, after → <b class="f">fatigued</b>, so recoveries give separate episodes.</p>
+</section>
+
+<section class="slide" data-step="7" data-notes="Step 7 is a sanity check with a signal that doesn't use the band powers: the 1/f exponent. Alert cortex has a flatter spectrum, so the exponent should be lower in the baseline than in the rest. One-sided Mann-Whitney, p below 0.05. If it fails the dashboard flags it. It fails as expected when someone never tires. ~30 s.">
+  <div class="eyebrow">Step 7 · <span class="fn">s7_validate.slope_sanity_check</span></div>
+  <h2>Check the baseline with an independent signal</h2>
+  <div class="row">
+    <div class="col" style="flex:1.5"><svg id="slope" viewBox="0 0 760 380" style="width:100%"></svg></div>
+    <div class="col" style="justify-content:center">
+      <p>Aperiodic exponent χ (PSD ∝ 1/f<sup>χ</sup>) is lower, flatter, when more aroused.</p>
+      <p>Baseline χ should be below the rest: one-sided Mann-Whitney, p &lt; 0.05.</p>
+      <p style="font-size:20px">sub-03: 1.37 vs 1.78, p = 3.6e-80, <b class="w">passed</b>.</p>
+      <p class="note">Fails, as expected, when someone never tires (sub-05 ses-02, p = 0.39). The dashboard flags it.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-notes="Evaluation on 8 simulated recordings with known ground truth: clean, null, warmup, two episodes with recovery, 500 Hz, bad channels and artifacts. Episode count right in all 8, no false episodes in the null sessions, 98.6 percent window agreement. Onsets on average 36 s off, mostly late. ~40 s.">
+  <div class="eyebrow">Evaluation · simulated BIDS dataset with ground truth</div>
+  <h2>Right episode count in 8 of 8; onsets about 36 s late</h2>
+  <div class="row">
+    <div class="col" style="flex:1.6">
+      <table>
+        <thead><tr><th>recording</th><th>scenario</th><th>episodes true / found</th><th>onset error (s)</th><th>window agreement</th><th>1/f check</th></tr></thead>
+        <tbody id="simtab"></tbody>
+      </table>
+    </div>
+    <div class="col" style="flex:.55;gap:26px;justify-content:center">
+      <div class="stat" style="flex-direction:column;gap:22px">
+        <div><span class="v">8/8</span><span class="l">episode counts correct</span></div>
+        <div><span class="v">98.6 %</span><span class="l">mean window agreement</span></div>
+        <div><span class="v">35.8 s</span><span class="l">mean |onset error|, max 67.5 s</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-notes="Sensitivity, one parameter at a time. z threshold and baseline percentile change nothing, because the simulated effect is huge, z of 10 to 100. That's a limit of the simulation. The onset error comes from time resolution: 30 s minimum segments bring it to 13 s. ~35 s.">
+  <div class="eyebrow">Sensitivity · one parameter at a time</div>
+  <h2>Onset error comes from time resolution, not the threshold</h2>
+  <div class="row">
+    <div class="col" style="flex:1.3"><svg id="sens" viewBox="0 0 700 430" style="width:100%"></svg></div>
+    <div class="col" style="justify-content:center">
+      <ul>
+        <li><code>z_threshold</code> 1.5–3 and <code>baseline_percentile</code> 10–30 % change nothing: simulated fatigue sits at z ≈ 10–100.</li>
+        <li>Minimum segment 30 s → 13.3 s mean error; 120 s → 40.8 s.</li>
+        <li>Episode counts and null sessions stay correct at every setting.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-notes="First try on real data, OpenNeuro ds004120, a driving task. Three recordings, one scored: sub-31, alpha peak 11.2 Hz, no fatigue episodes, 1/f check passed. Two failed: a singular matrix, and no valid windows because everything was over 150 microvolts, so not cleaned. This ran before the input check existed. ~30 s.">
+  <div class="eyebrow">First real data · OpenNeuro ds004120, driving with speed changes</div>
+  <h2>Three recordings: one scored, two failed</h2>
+  <div class="row">
+    <div class="col" style="flex:1.4"><svg id="real" viewBox="0 0 760 330" style="width:100%"></svg>
+      <p class="note">sub-31, 46 min. Smoothed robust z per window; dashed line = threshold 2.</p></div>
+    <div class="col" style="justify-content:center">
+      <table>
+        <tbody>
+          <tr><td>sub-31</td><td>IAF 11.17 Hz, 0 episodes, 1/f p = 2e-28</td></tr>
+          <tr><td>sub-04</td><td class="bad">Singular matrix</td></tr>
+          <tr><td>sub-105</td><td class="bad">0 valid windows (&gt; 150 µV)</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Run made before the input check existed, on uncleaned data; no behavioural data compared.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-notes="Main limitation: only validated on a simulator built on the same assumptions as the method, so good scores show the code does what it was designed to do, not that it measures fatigue. Next: real data with reaction times or lapses, shorter segments, weaker simulated fatigue. Thanks. ~40 s.">
+  <div class="eyebrow">Limitations and next steps</div>
+  <h2>It does what it was designed to do. Whether that is fatigue is still open.</h2>
+  <div class="row">
+    <div class="col">
+      <ul style="font-size:21px">
+        <li>Tested on a simulator built on the same assumptions as the method. No validation against behaviour.</li>
+        <li>Someone tired for the whole session has no alert baseline, so their fatigue is invisible.</li>
+        <li>Scores are relative to each person, not absolute levels.</li>
+        <li>One IAF per session; slow eye movements left in the data pass as θ.</li>
+      </ul>
+    </div>
+    <div class="col" style="flex:.8">
+      <div class="eyebrow">Next</div>
+      <ul style="font-size:21px">
+        <li>Real recordings with SART errors or reaction times as ground truth.</li>
+        <li>Shorter minimum segment (30 s) to cut onset error.</li>
+        <li>Simulate weaker, borderline fatigue so the threshold matters.</li>
+      </ul>
+      <p class="lead" style="margin-top:auto;font-size:24px">Thanks. Questions?</p>
+    </div>
+  </div>
+</section>
+
+</div>
+<div class="bar"><i id="prog"></i></div>
+<div class="notes" id="notes" hidden><div class="tm"><span id="ncount"></span><span id="ntime">00:00</span></div><div id="ntext"></div></div>
+<div class="ctrl">
+  <button id="nbtn" type="button" title="Speaker notes (N)">Notes</button>
+  <button id="prev" type="button" aria-label="Previous slide">←</button>
+  <span id="count"></span>
+  <button id="next" type="button" aria-label="Next slide">→</button>
+</div>
+
+<script>
+const D = {"sub-03":{"t":[5,15,25,35,45,55,65,75,85,95,105,115,125,135,145,155,165,175,185,195,205,215,225,235,245,255,265,275,285,295,305,315,325,335,345,355,365,375,385,395,405,415,425,435,445,455,465,475,485,495,505,515,525,535,545,555,565,575,585,595,605,615,625,635,645,655,665,675,685,695,705,715,725,735,745,755,765,775,785,795,805,815,825,835,845,855,865,875,885,895,905,915,925,935,945,955,965,975,985,995,1005,1015,1025,1035,1045,1055,1065,1075,1085,1095,1105,1115,1125,1135,1145,1155,1165,1175,1185,1195,1205,1215,1225,1235,1245,1255,1265,1275,1285,1295,1305,1315,1325,1335,1345,1355,1365,1375,1385,1395,1405,1415,1425,1435,1445,1455,1465,1475,1485,1495,1505,1515,1525,1535,1545,1555,1565,1575,1585,1595,1605,1615,1625,1635,1645,1655,1665,1675,1685,1695,1705,1715,1725,1735,1745,1755,1765,1775,1785,1795,1805,1815,1825,1835,1845,1855,1865,1875,1885,1895,1905,1915,1925,1935,1945,1955,1965,1975,1985,1995,2005,2015,2025,2035,2045,2055,2065,2075,2085,2095,2105,2115,2125,2135,2145,2155,2165,2175,2185,2195,2205,2215,2225,2235,2245,2255,2265,2275,2285,2295,2305,2315,2325,2335,2345,2355,2365,2375,2385,2395,2405,2415,2425,2435,2445,2455,2465,2475,2485,2495,2505,2515,2525,2535,2545,2555,2565,2575,2585,2595,2605,2615,2625,2635,2645,2655,2665,2675,2685,2695],"li":[4.091,4.07,3.868,3.834,3.793,3.597,3.542,3.386,3.255,3.251,3.115,3.016,2.91,2.804,2.681,2.498,2.518,2.328,2.293,2.079,2.008,1.922,1.832,1.683,1.609,1.417,1.306,1.31,1.076,1.012,0.84,0.738,0.617,0.476,0.376,0.237,0.164,0.202,0.156,0.156,0.23,0.239,0.188,0.173,0.175,0.147,0.175,0.189,0.156,0.215,0.165,0.242,0.217,0.224,0.19,0.095,0.202,0.217,0.163,0.163,0.195,0.167,0.174,0.21,0.172,0.167,0.18,0.09,0.129,0.141,0.184,0.209,0.18,0.105,0.145,0.16,0.159,0.189,0.216,0.186,0.177,0.166,0.171,0.117,0.2,0.169,0.15,0.17,0.153,0.159,0.151,0.16,0.146,0.11,0.107,0.118,0.167,0.181,0.121,0.168,0.13,0.169,0.211,0.182,0.157,0.208,0.138,0.145,0.214,0.14,0.173,0.17,0.162,0.202,0.152,0.205,0.205,0.165,0.118,0.182,0.207,0.171,0.214,0.146,0.257,0.105,0.194,0.169,0.201,0.149,0.171,0.157,0.164,0.155,0.115,0.234,0.168,0.133,0.139,0.19,0.095,0.132,0.198,0.198,0.192,0.16,0.177,0.158,0.17,0.161,0.161,0.134,0.185,0.167,0.121,0.195,0.172,0.173,0.146,0.198,0.16,0.13,0.192,0.137,0.131,0.166,0.192,0.161,0.166,0.162,0.176,0.094,0.122,0.181,0.089,0.153,0.115,0.119,0.101,0.208,0.17,0.178,0.142,0.125,0.173,0.177,0.157,0.153,0.126,0.188,0.193,0.174,0.148,0.232,0.317,0.326,0.391,0.472,0.56,0.613,0.677,0.673,0.733,0.844,0.852,0.893,0.995,1.102,1.099,1.169,1.168,1.287,1.317,1.389,1.445,1.517,1.514,1.641,1.647,1.725,1.758,1.807,1.854,1.937,1.942,2.044,2.056,2.142,2.156,2.208,2.268,2.326,2.405,2.379,2.47,2.483,2.558,2.674,2.671,2.707,2.811,2.834,2.839,2.927,3.002,3.024,3.072,3.107,3.116,3.193,3.225,3.263,3.368,3.373,3.416,3.481,3.525,3.613,3.651,3.632,3.691,3.808,3.884,3.952,3.962,3.945,4.003,4.063,4.126,4.182],"z":[118.38,115.24,113.98,112.45,110.44,105.8,103.16,99.33,95.59,93.05,90.43,88.3,83.6,81.73,77.94,72.88,71.39,66.97,65.85,59.27,56.7,54.4,51.6,46.98,44.12,38.75,35.43,34.55,28.16,26.18,20.85,17.7,13.93,9.57,6.47,2.18,0.43,-0.1,-0.34,-0.34,1.62,1.62,0.66,0.24,0.17,0.24,0.25,0.29,0.67,1.15,1.33,1.33,1.54,1.08,0.69,0.44,0.44,0.44,-0.14,0.65,0.0,0.21,0.21,0.21,0.23,0.23,-0.02,-1.27,-1.27,-0.81,0.52,0.52,0.39,-0.68,-0.68,-0.22,0.21,0.66,0.66,0.31,0.31,-0.03,-0.03,0.31,0.31,0.31,0.06,-0.55,-0.45,-0.45,-0.23,-0.23,-0.23,-1.78,-1.78,-1.43,-1.21,-0.81,-0.57,-0.81,-0.57,-0.53,0.05,-0.3,0.41,-0.3,-0.64,-0.64,-0.64,0.17,0.1,0.14,0.14,0.14,0.87,0.82,0.82,0.09,0.09,0.11,0.38,0.38,0.3,0.67,0.3,0.35,0.35,0.35,0.05,-0.04,-0.34,-0.29,-0.31,-0.37,-0.29,-0.08,-0.08,-0.18,-0.43,-0.49,-0.49,-0.49,0.53,0.75,0.53,0.31,-0.16,0.29,0.09,-0.19,-0.19,-0.19,-0.27,-0.27,-0.27,-0.03,0.19,0.15,0.4,0.4,-0.24,0.55,0.37,-0.86,-0.05,0.07,-0.05,-0.05,-0.18,-0.35,-0.43,-1.39,-1.48,-1.39,-0.45,-1.48,-1.36,-1.48,-1.0,-0.46,0.08,-0.46,-0.6,-0.6,0.18,0.18,-0.31,-0.45,-0.51,-0.51,0.21,0.21,0.74,2.0,4.36,4.92,6.95,9.44,12.19,13.81,14.99,15.8,17.55,20.82,21.23,22.58,25.27,28.9,29.74,30.84,31.05,34.55,35.65,37.41,39.62,41.39,41.84,45.69,45.76,48.16,48.89,50.56,52.28,54.71,55.03,58.19,58.31,60.27,61.3,63.27,64.93,66.94,68.51,69.36,70.21,71.81,72.93,76.45,77.63,78.2,80.58,81.98,82.68,85.02,86.74,87.88,89.24,90.07,91.4,92.5,93.82,95.98,96.97,98.48,99.38,100.71,104.03,104.08,106.81,108.01,108.43,110.46,112.9,114.54,115.15,115.15,116.41,118.9,119.98,120.95],"x":[2.138,2.138,2.102,2.047,2.082,2.054,1.945,1.984,1.935,1.9,1.893,1.942,1.834,1.836,1.776,1.795,1.752,1.711,1.728,1.695,1.659,1.645,1.888,1.59,1.56,1.535,1.508,1.509,1.476,1.444,1.432,1.523,1.401,1.439,1.429,1.383,1.368,1.346,1.357,1.378,1.377,1.292,1.361,1.369,1.365,1.348,1.364,1.371,1.352,1.346,1.376,1.368,1.358,1.4,1.3,1.355,1.375,1.368,1.364,1.327,1.364,1.365,1.346,1.374,1.316,1.357,1.372,1.337,1.358,1.376,1.368,1.376,1.371,1.372,1.346,1.375,1.292,1.39,1.377,1.377,1.361,1.37,1.372,1.377,1.307,1.374,1.339,1.383,1.361,1.347,1.324,1.377,1.357,1.365,1.368,1.376,1.369,1.366,1.369,1.352,1.357,1.368,1.367,1.35,1.345,1.39,1.374,1.361,1.37,1.369,1.316,1.366,1.359,1.37,1.288,1.379,1.362,1.341,1.378,1.369,1.382,1.368,1.379,1.377,1.342,1.36,1.387,1.358,1.369,1.355,1.361,1.312,1.355,1.363,1.369,1.367,1.37,1.384,1.371,1.352,1.354,1.356,1.327,1.366,1.366,1.321,1.393,1.366,1.354,1.304,1.362,1.344,1.329,1.378,1.367,1.356,1.338,1.366,1.352,1.365,1.375,1.355,1.367,1.388,1.372,1.376,1.375,1.366,1.36,1.322,1.363,1.356,1.358,1.357,1.356,1.363,1.354,1.344,1.352,1.341,1.375,1.37,1.38,1.345,1.309,1.372,1.348,1.358,1.35,1.359,1.37,1.344,1.323,1.384,1.388,1.42,1.373,1.37,1.385,1.469,1.505,1.422,1.415,1.445,1.448,1.441,1.472,1.446,1.474,1.483,1.501,1.533,1.497,1.51,1.54,1.541,1.553,1.809,1.613,1.83,1.592,1.62,1.653,1.629,1.617,1.671,1.643,1.981,1.668,1.689,1.7,1.741,1.705,1.723,1.759,1.767,1.806,1.795,1.805,1.789,1.814,1.83,1.852,1.827,1.851,1.89,1.891,1.9,1.917,1.897,1.95,1.939,1.962,1.966,1.949,1.974,2.008,2.011,2.02,2.029,2.023,2.054,2.036,2.081,2.086,2.129,2.088,2.117,2.106,2.146],"b":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"s":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2],"seg":[0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,3,3,3,3,3,3,3,4,4,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,6,6,6,6,6,6,6,6,7,7,7,7,7,7,7,8,8,8,8,8,8,8,8,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,11,11,11,11,11,11,11,12,12,12,12,12,12,12,12,13,13,13,13,13,13,13,14,14,14,14,14,14,14,14,15,15,15,15,15,15,15],"zr":[121.63,121.0,114.72,113.67,112.4,106.32,104.62,99.78,95.74,95.59,91.38,88.3,85.02,81.73,77.94,72.26,72.88,66.97,65.91,59.27,57.07,54.4,51.6,46.98,44.7,38.75,35.31,35.43,28.16,26.18,20.85,17.7,13.93,9.57,6.47,2.18,-0.1,1.07,-0.34,-0.35,1.93,2.21,0.63,0.17,0.24,-0.64,0.25,0.67,-0.36,1.47,-0.07,2.32,1.54,1.76,0.69,-2.25,1.09,1.54,-0.14,-0.14,0.85,0.0,0.21,1.34,0.14,-0.02,0.41,-2.4,-1.19,-0.81,0.52,1.29,0.39,-1.93,-0.68,-0.22,-0.25,0.66,1.51,0.57,0.31,-0.03,0.11,-1.56,1.02,0.06,-0.55,0.09,-0.45,-0.24,-0.49,-0.23,-0.65,-1.78,-1.86,-1.53,-0.0,0.42,-1.42,0.02,-1.15,0.05,1.37,0.47,-0.3,1.27,-0.91,-0.68,1.46,-0.83,0.17,0.1,-0.17,1.09,-0.46,1.17,1.18,-0.06,-1.53,0.45,1.24,0.13,1.46,-0.65,2.79,-1.94,0.84,0.05,1.06,-0.55,0.13,-0.31,-0.09,-0.37,-1.61,2.07,0.03,-1.07,-0.86,0.7,-2.23,-1.1,0.94,0.95,0.75,-0.23,0.31,-0.3,0.09,-0.19,-0.19,-1.01,0.55,-0.02,-1.43,0.85,0.15,0.19,-0.66,0.95,-0.24,-1.17,0.77,-0.92,-1.13,-0.05,0.77,-0.18,-0.05,-0.15,0.28,-2.27,-1.39,0.44,-2.41,-0.45,-1.63,-1.48,-2.06,1.26,0.08,0.33,-0.79,-1.32,0.18,0.3,-0.31,-0.45,-1.28,0.66,0.8,0.21,-0.6,2.0,4.65,4.92,6.95,9.44,12.19,13.81,15.8,15.68,17.55,20.97,21.23,22.51,25.65,28.99,28.9,31.05,31.02,34.7,35.65,37.87,39.62,41.84,41.74,45.69,45.86,48.29,49.33,50.82,52.28,54.88,55.03,58.19,58.56,61.22,61.66,63.27,65.13,66.94,69.36,68.57,71.38,71.81,74.12,77.7,77.63,78.75,81.98,82.68,82.84,85.54,87.88,88.57,90.07,91.13,91.4,93.82,94.79,95.98,99.24,99.38,100.71,102.73,104.08,106.81,108.01,107.4,109.24,112.85,115.24,117.34,117.65,117.12,118.9,120.78,122.72,124.48]},"sub-04":{"t":[5,15,25,35,45,55,65,75,85,95,105,115,125,135,145,155,165,175,185,195,205,215,225,235,245,255,265,275,285,295,305,315,325,335,345,355,365,375,385,395,405,415,425,435,445,455,465,475,485,495,505,515,525,535,545,555,565,575,585,595,605,615,625,635,645,655,665,675,685,695,705,715,725,735,745,755,765,775,785,795,805,815,825,835,845,855,865,875,885,895,905,915,925,935,945,955,965,975,985,995,1005,1015,1025,1035,1045,1055,1065,1075,1085,1095,1105,1115,1125,1135,1145,1155,1165,1175,1185,1195,1205,1215,1225,1235,1245,1255,1265,1275,1285,1295,1305,1315,1325,1335,1345,1355,1365,1375,1385,1395,1405,1415,1425,1435,1445,1455,1465,1475,1485,1495,1505,1515,1525,1535,1545,1555,1565,1575,1585,1595,1605,1615,1625,1635,1645,1655,1665,1675,1685,1695,1705,1715,1725,1735,1745,1755,1765,1775,1785,1795,1805,1815,1825,1835,1845,1855,1865,1875,1885,1895,1905,1915,1925,1935,1945,1955,1965,1975,1985,1995,2005,2015,2025,2035,2045,2055,2065,2075,2085,2095,2105,2115,2125,2135,2145,2155,2165,2175,2185,2195,2205,2215,2225,2235,2245,2255,2265,2275,2285,2295,2305,2315,2325,2335,2345,2355,2365,2375,2385,2395,2405,2415,2425,2435,2445,2455,2465,2475,2485,2495,2505,2515,2525,2535,2545,2555,2565,2575,2585,2595,2605,2615,2625,2635,2645,2655,2665,2675,2685,2695],"li":[0.177,0.197,0.151,0.162,0.201,0.177,0.166,0.107,0.163,0.191,0.151,0.146,0.246,0.152,0.213,0.144,0.135,0.216,0.162,0.139,0.098,0.156,0.191,0.115,0.145,0.197,0.165,0.148,0.163,0.16,0.191,0.107,0.155,0.159,0.193,0.201,0.207,0.193,0.198,0.07,0.171,0.147,0.175,0.133,0.211,0.158,0.158,0.208,0.133,0.161,0.131,0.16,0.197,0.168,0.189,0.179,0.172,0.122,0.121,0.094,0.159,0.119,0.134,0.212,0.159,0.153,0.223,0.132,0.144,0.176,0.173,0.17,0.155,0.132,0.145,0.165,0.132,0.152,0.189,0.148,0.133,0.152,0.145,0.146,0.316,0.624,0.945,1.22,1.513,1.801,2.09,2.297,2.536,2.782,3.051,3.328,3.408,3.465,3.445,3.406,3.384,3.485,3.338,3.075,2.806,2.553,2.309,2.002,1.758,1.522,1.219,0.941,0.645,0.306,0.196,0.183,0.105,0.155,0.133,0.185,0.14,0.22,0.14,0.123,0.191,0.127,0.163,0.171,0.161,0.185,0.144,0.168,0.195,0.133,0.172,0.095,0.274,0.154,0.143,0.171,0.134,0.118,0.154,0.122,0.201,0.17,0.206,0.169,0.224,0.216,0.195,0.149,0.16,0.139,0.156,0.206,0.2,0.144,0.124,0.203,0.171,0.207,0.137,0.153,0.19,0.15,0.1,0.193,0.19,0.171,0.227,0.131,0.124,0.141,0.167,0.139,0.12,0.148,0.189,0.215,0.314,0.686,0.916,1.138,1.513,1.769,1.97,2.335,2.522,2.811,3.045,3.284,3.436,3.444,3.466,3.439,3.441,3.42,3.237,3.115,2.818,2.541,2.282,2.02,1.78,1.452,1.245,0.944,0.623,0.244,0.1,0.208,0.181,0.155,0.17,0.175,0.208,0.206,0.103,0.157,0.208,0.235,0.155,0.19,0.156,0.156,0.218,0.15,0.258,0.168,0.258,0.122,0.18,0.168,0.169,0.2,0.176,0.102,0.16,0.238,0.157,0.137,0.208,0.193,0.177,0.151,0.121,0.125,0.15,0.119,0.127,0.165,0.17,0.158,0.222,0.117,0.129,0.186,0.158,0.161,0.19,0.172,0.113,0.202,0.236,0.171,0.178,0.148,0.223,0.185],"z":[0.9,0.79,0.08,0.89,0.56,0.2,0.2,0.1,0.1,0.23,0.62,0.18,0.62,1.3,0.18,-0.51,-0.51,-0.61,-0.69,-1.6,-1.6,-1.37,-1.37,-0.48,-0.48,0.17,0.17,0.09,0.01,0.09,0.01,-0.18,-0.04,0.04,1.23,1.38,1.38,1.28,-0.03,0.37,-0.44,0.17,0.17,0.49,0.17,0.6,-0.07,-0.07,0.04,-0.59,0.01,0.01,0.26,0.44,0.44,0.42,-0.08,-0.66,-1.28,-1.28,-0.98,-0.85,0.04,-0.02,0.37,-0.02,-0.02,0.28,0.01,0.28,0.33,-0.02,-0.12,-0.16,-0.29,-0.41,-0.29,-0.25,-0.18,-0.18,-0.39,-0.78,-0.51,-0.45,5.2,15.44,26.14,35.29,45.04,54.64,64.25,71.13,79.08,87.27,96.26,102.67,105.48,106.1,106.1,107.2,107.2,106.46,105.79,97.05,88.09,79.68,71.52,61.34,53.2,45.34,35.27,25.99,16.14,4.86,1.19,0.76,0.22,-0.32,-0.18,0.23,0.23,0.13,0.06,-0.27,-0.7,-0.27,0.04,0.04,0.09,0.09,0.26,0.26,-0.21,-0.21,-0.89,0.39,-0.2,-0.2,-0.2,-0.8,-0.85,-0.85,-0.8,0.49,0.49,0.96,0.59,1.56,1.74,1.56,0.24,0.1,-0.26,-0.12,0.7,0.7,0.7,0.49,0.49,0.58,0.85,0.37,-0.24,-0.24,-0.24,-0.34,-0.34,0.99,0.99,1.0,0.97,0.18,-0.62,-0.23,-0.62,-0.7,-0.7,-0.4,0.98,1.83,5.12,17.5,25.15,32.55,45.04,53.58,60.24,72.39,78.64,88.26,96.03,103.98,106.78,107.99,107.99,106.85,106.85,106.24,102.42,96.63,88.49,79.27,70.63,61.92,53.91,43.0,36.13,26.11,15.41,2.8,1.63,0.71,-0.17,0.32,0.32,0.5,0.68,0.68,-0.01,-0.01,0.93,0.93,0.93,0.55,0.55,0.72,0.92,0.92,0.92,1.87,0.06,0.66,0.26,0.41,0.41,0.41,0.24,0.01,0.01,0.01,-0.11,-0.11,1.09,1.09,0.56,-1.3,-1.3,-1.3,-1.18,-0.8,-0.8,0.18,0.18,0.35,-0.08,-0.24,0.08,-0.08,0.43,0.03,0.3,0.41,0.41,1.41,1.41,0.6,0.37,0.6,0.96,1.47],"x":[1.364,1.371,1.34,1.352,1.348,1.392,1.317,1.353,1.368,1.37,1.37,1.321,1.318,1.345,1.376,1.391,1.324,1.36,1.313,1.35,1.361,1.336,1.367,1.36,1.373,1.374,1.374,1.365,1.352,1.368,1.38,1.367,1.304,1.382,1.356,1.314,1.368,1.384,1.387,1.358,1.312,1.358,1.364,1.366,1.38,1.353,1.303,1.367,1.382,1.365,1.38,1.381,1.385,1.378,1.37,1.376,1.365,1.366,1.359,1.367,1.392,1.357,1.334,1.371,1.359,1.352,1.373,1.309,1.364,1.325,1.366,1.358,1.369,1.36,1.367,1.377,1.352,1.328,1.359,1.362,1.347,1.369,1.369,1.374,1.338,1.392,1.459,1.503,1.55,1.608,1.674,1.72,1.789,1.848,1.873,1.974,1.936,1.985,1.982,1.984,2.01,1.965,1.943,1.909,1.815,1.812,1.714,1.637,1.593,1.51,1.515,1.485,1.503,1.411,1.36,1.293,1.348,1.312,1.354,1.311,1.362,1.365,1.357,1.362,1.358,1.347,1.376,1.363,1.37,1.379,1.354,1.363,1.36,1.318,1.356,1.343,1.369,1.371,1.377,1.364,1.38,1.37,1.365,1.362,1.38,1.378,1.385,1.369,1.333,1.38,1.376,1.376,1.367,1.379,1.382,1.363,1.366,1.361,1.378,1.378,1.38,1.287,1.346,1.372,1.306,1.381,1.364,1.359,1.372,1.384,1.311,1.355,1.384,1.374,1.379,1.35,1.339,1.37,1.354,1.393,1.341,1.381,1.584,1.653,1.559,1.591,1.676,1.705,1.766,1.85,1.91,1.951,1.969,1.958,1.98,1.973,1.96,1.969,1.959,1.873,1.814,1.794,1.694,1.676,1.613,1.542,1.524,1.431,1.502,1.398,1.371,1.368,1.361,1.386,1.406,1.394,1.372,1.377,1.319,1.367,1.298,1.366,1.365,1.335,1.39,1.364,1.381,1.372,1.362,1.368,1.385,1.362,1.377,1.379,1.358,1.306,1.305,1.368,1.343,1.343,1.386,1.359,1.348,1.362,1.356,1.372,1.379,1.357,1.37,1.369,1.364,1.353,1.358,1.375,1.366,1.366,1.371,1.375,1.357,1.309,1.306,1.393,1.304,1.368,1.356,1.362,1.389,1.369,1.374,1.337],"b":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"s":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"sub-02":{"t":[5,15,25,35,45,55,65,75,85,95,105,115,125,135,145,155,165,175,185,195,205,215,225,235,245,255,265,275,285,295,305,315,325,335,345,355,365,375,385,395,405,415,425,435,445,455,465,475,485,495,505,515,525,535,545,555,565,575,585,595,605,615,625,635,645,655,665,675,685,695,705,715,725,735,745,755,765,775,785,795,805,815,825,835,845,855,865,875,885,895,905,915,925,935,945,955,965,975,985,995,1005,1015,1025,1035,1045,1055,1065,1075,1085,1095,1105,1115,1125,1135,1145,1155,1165,1175,1185,1195,1205,1215,1225,1235,1245,1255,1265,1275,1285,1295,1305,1315,1325,1335,1345,1355,1365,1375,1385,1395,1405,1415,1425,1435,1445,1455,1465,1475,1485,1495,1505,1515,1525,1535,1545,1555,1565,1575,1585,1595,1605,1615,1625,1635,1645,1655,1665,1675,1685,1695,1705,1715,1725,1735,1745,1755,1765,1775,1785,1795,1805,1815,1825,1835,1845,1855,1865,1875,1885,1895,1905,1915,1925,1935,1945,1955,1965,1975,1985,1995,2005,2015,2025,2035,2045,2055,2065,2075,2085,2095,2105,2115,2125,2135,2145,2155,2165,2175,2185,2195,2205,2215,2225,2235,2245,2255,2265,2275,2285,2295,2305,2315,2325,2335,2345,2355,2365,2375,2385,2395],"li":[0.145,0.172,0.207,0.2,0.151,0.173,0.193,0.176,0.159,0.2,0.137,0.126,0.167,0.202,0.163,0.145,0.099,0.15,0.122,0.124,0.228,0.228,0.156,0.175,0.167,0.218,0.12,0.161,0.179,0.2,0.151,0.177,0.199,0.206,0.149,0.126,0.117,0.124,0.158,0.121,0.178,0.19,0.105,0.146,0.093,0.137,0.187,0.168,0.17,0.186,0.181,0.109,0.149,0.207,0.183,0.183,0.125,0.151,0.155,0.168,0.153,0.163,0.122,0.113,0.161,0.124,0.172,0.165,0.147,0.186,0.171,0.171,0.12,0.215,0.107,0.181,0.137,0.139,0.126,0.197,0.204,0.063,0.198,0.219,0.139,0.172,0.186,0.202,0.207,0.206,0.186,0.126,0.058,0.181,0.174,0.187,0.213,0.219,0.134,0.161,0.155,0.127,0.121,0.142,0.174,0.169,0.167,0.121,0.152,0.138,0.166,0.1,0.181,0.152,0.16,0.195,0.273,0.135,0.192,0.167,0.175,0.172,0.114,0.111,0.184,0.164,0.194,0.133,0.166,0.066,0.185,0.228,0.115,0.111,0.137,0.179,0.142,0.134,0.208,0.159,0.106,0.161,0.124,0.176,0.141,0.129,0.135,0.145,0.153,0.185,0.161,0.227,0.155,0.211,0.179,0.16,0.14,0.138,0.17,0.213,0.163,0.163,0.143,0.109,0.165,0.179,0.144,0.172,0.176,0.196,0.147,0.149,0.162,0.123,0.104,0.223,0.141,0.164,0.173,0.178,0.15,0.124,0.145,0.159,0.144,0.196,0.107,0.199,0.085,0.176,0.191,0.146,0.193,0.235,0.205,0.156,0.147,0.156,0.109,0.135,0.145,0.098,0.161,0.15,0.169,0.157,0.181,0.158,0.199,0.227,0.175,0.102,0.147,0.211,0.178,0.155,0.177,0.177,0.15,0.167,0.199,0.145,0.052,0.194,0.124,0.123,0.182,0.163,0.194,0.182,0.216,0.133,0.174,0.196,0.214,0.215,0.108,0.153,0.148,0.17],"z":[-0.03,0.3,0.36,0.42,0.24,0.4,0.45,0.45,0.45,-0.03,-0.65,-0.66,-0.08,0.11,-0.42,-0.55,-0.62,-1.07,-1.03,-1.03,-0.14,0.41,0.41,0.22,0.41,0.22,0.04,0.04,0.24,0.34,0.34,0.34,0.73,0.73,-0.31,-1.04,-1.04,-1.01,-0.05,-0.05,-0.05,-0.05,-0.4,-1.57,-0.69,-0.69,0.24,0.3,0.74,0.6,-0.45,-0.29,-0.29,0.39,0.67,0.67,-0.25,-0.25,0.15,-0.04,0.1,-0.2,-1.09,-1.09,-0.88,-0.74,-0.74,0.16,0.16,0.33,0.39,0.32,0.36,0.26,0.26,-0.01,-0.56,-0.59,-0.56,0.42,0.42,1.04,-0.11,0.09,0.27,0.27,0.65,0.91,1.34,1.34,0.75,-0.97,-0.97,0.02,0.42,0.49,0.79,0.12,0.03,-0.22,-0.25,-0.39,-0.52,-0.36,0.26,0.26,0.15,0.03,-0.46,-0.28,-0.28,-0.28,-0.21,0.0,0.34,1.02,1.02,0.91,0.34,0.45,0.37,0.37,0.04,0.04,0.36,0.68,0.36,0.18,-0.78,-0.74,-0.59,-0.59,-0.59,-1.07,-0.66,-0.34,-0.51,-0.19,-0.03,-0.35,-0.35,-1.0,-0.74,-0.82,-0.74,-0.74,-0.87,-0.41,-0.19,0.05,0.27,0.27,0.62,0.62,0.62,0.01,-0.55,-0.58,0.29,0.29,0.09,-0.01,-1.02,-1.02,-0.35,-0.25,0.35,0.05,0.35,0.09,0.05,0.06,0.06,-0.05,-0.05,-0.54,-0.05,0.13,0.29,0.29,0.01,-0.43,-0.43,-0.39,-0.39,-0.39,0.25,-0.64,0.19,0.19,0.19,0.88,1.25,1.38,1.38,-0.11,-0.37,-0.48,-0.7,-0.93,-0.93,-0.93,-0.36,0.03,0.26,0.48,0.48,0.6,1.12,1.12,0.45,-0.35,-0.35,0.28,0.04,0.5,0.04,-0.23,0.21,-0.27,-0.41,-0.41,-0.48,-1.01,-0.71,-0.71,0.09,0.63,0.67,0.99,0.64,0.4,-0.14,0.82,0.84,0.47,0.47,-0.29,-0.24,-0.03],"x":[1.305,1.367,1.363,1.364,1.341,1.315,1.348,1.364,1.373,1.298,1.372,1.362,1.373,1.301,1.369,1.347,1.367,1.36,1.365,1.384,1.392,1.326,1.355,1.358,1.362,1.366,1.341,1.374,1.303,1.384,1.323,1.367,1.374,1.372,1.389,1.351,1.356,1.365,1.376,1.373,1.351,1.358,1.374,1.35,1.359,1.357,1.318,1.371,1.318,1.369,1.37,1.351,1.32,1.367,1.306,1.334,1.374,1.33,1.356,1.356,1.36,1.374,1.308,1.389,1.335,1.374,1.375,1.351,1.383,1.365,1.357,1.368,1.298,1.387,1.348,1.358,1.372,1.356,1.349,1.394,1.322,1.35,1.379,1.314,1.354,1.37,1.384,1.36,1.373,1.381,1.365,1.379,1.35,1.371,1.311,1.322,1.344,1.373,1.303,1.326,1.348,1.36,1.378,1.363,1.372,1.359,1.305,1.37,1.372,1.36,1.358,1.383,1.358,1.301,1.376,1.38,1.38,1.375,1.305,1.362,1.374,1.383,1.363,1.377,1.369,1.362,1.348,1.354,1.375,1.367,1.372,1.371,1.368,1.382,1.366,1.365,1.357,1.384,1.359,1.373,1.358,1.359,1.363,1.363,1.285,1.364,1.353,1.376,1.371,1.364,1.366,1.394,1.351,1.359,1.374,1.305,1.371,1.367,1.348,1.298,1.307,1.361,1.378,1.361,1.305,1.38,1.348,1.367,1.373,1.359,1.377,1.348,1.374,1.367,1.361,1.381,1.357,1.368,1.349,1.393,1.361,1.367,1.379,1.319,1.378,1.349,1.372,1.37,1.357,1.362,1.354,1.302,1.307,1.378,1.36,1.37,1.305,1.357,1.361,1.364,1.363,1.366,1.384,1.386,1.376,1.357,1.344,1.343,1.348,1.366,1.367,1.349,1.38,1.297,1.387,1.357,1.381,1.383,1.383,1.364,1.359,1.311,1.34,1.378,1.36,1.361,1.361,1.31,1.37,1.348,1.38,1.355,1.361,1.378,1.379,1.371,1.372,1.373,1.357,1.354],"b":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"s":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"sub-31":{"t":[5,15,25,35,45,55,65,75,85,95,105,115,125,135,145,155,165,175,185,195,205,215,225,235,245,255,265,275,285,295,305,315,325,335,345,355,365,375,385,395,405,415,425,435,445,455,465,475,485,495,505,515,525,535,545,555,565,575,585,595,605,615,625,635,645,655,665,675,685,695,705,715,725,735,745,755,765,775,785,795,805,815,825,835,845,855,865,875,885,895,905,915,925,935,945,955,965,975,985,995,1005,1015,1025,1035,1045,1055,1065,1075,1085,1095,1105,1115,1125,1135,1145,1155,1165,1175,1185,1195,1205,1215,1225,1235,1245,1255,1265,1275,1285,1295,1305,1315,1325,1335,1345,1355,1365,1375,1385,1395,1405,1415,1425,1435,1445,1455,1465,1475,1485,1495,1505,1515,1525,1535,1545,1555,1565,1575,1585,1595,1605,1615,1625,1635,1645,1655,1665,1675,1685,1695,1705,1715,1725,1735,1745,1755,1765,1775,1785,1795,1805,1815,1825,1835,1845,1855,1865,1875,1885,1895,1905,1915,1925,1935,1945,1955,1965,1975,1985,1995,2005,2015,2025,2035,2045,2055,2065,2075,2085,2095,2105,2115,2125,2135,2145,2155,2165,2175,2185,2195,2205,2215,2225,2235,2245,2255,2265,2275,2285,2295,2305,2315,2325,2335,2345,2355,2365,2375,2385,2395,2405,2415,2425,2435,2445,2455,2465,2475,2485,2495,2505,2515,2525,2535,2545,2555,2565,2575,2585,2595,2605,2615,2625,2635,2645,2655,2665,2675,2685,2695,2705,2715,2725,2735,2745,2755,2765],"li":[-0.188,-0.046,0.1,0.144,0.084,0.046,0.016,-0.082,-0.63,0.082,-0.153,-0.165,0.143,-0.001,0.077,-0.107,-0.182,0.07,-0.042,-0.346,-0.286,-0.033,-0.008,-0.235,-0.3,-0.064,0.108,-0.033,0.177,-0.31,-0.134,-0.46,-0.149,0.092,0.218,-0.025,-0.089,0.252,-0.761,-0.531,-0.077,0.181,-0.046,-0.017,-0.096,-0.011,0.104,-0.015,-0.408,0.084,0.117,-0.086,-0.436,-0.589,-0.194,0.01,-0.355,-0.162,-0.066,-0.012,-0.143,-0.137,-0.042,0.085,-0.115,0.03,-0.0,0.01,-0.043,0.032,0.085,-0.417,-0.449,0.013,-0.234,-0.026,0.078,0.004,-0.546,-0.344,-0.172,-0.136,0.201,-0.214,0.261,-0.013,0.013,0.015,0.022,0.095,0.018,-0.007,-0.155,-0.012,0.151,-0.441,0.177,0.32,-0.002,0.296,0.083,-0.158,0.13,0.378,0.391,0.327,0.097,-0.133,-0.171,-0.002,0.284,0.126,-0.003,0.179,0.121,-0.059,0.361,-0.078,0.174,-0.156,-0.154,0.15,0.091,-0.335,-0.296,-0.517,-0.257,-0.245,-0.158,0.185,0.034,-0.412,0.086,-0.528,-0.22,-0.331,-0.636,-0.273,-0.232,-0.256,-0.12,-0.324,-0.156,-0.096,0.006,-0.914,-0.809,-0.352,-0.375,-0.133,0.03,-0.5,-0.539,-0.257,0.144,0.024,0.024,0.173,0.067,-0.022,-0.154,-0.14,-0.358,-0.268,-0.058,-0.166,-0.054,0.026,-0.103,0.005,-0.135,0.149,0.179,-0.318,-0.002,-0.013,-0.228,-0.199,0.198,0.051,0.025,-0.272,-0.043,0.145,0.004,-0.079,0.079,-0.356,-0.041,-0.409,0.122,0.189,0.244,0.038,-0.295,-0.327,-0.126,0.173,-0.136,0.138,-0.707,-0.244,0.248,-0.251,-0.342,-0.119,-0.107,-0.37,-0.492,-0.205,0.125,0.045,-0.008,-0.008,-0.518,-0.022,-1.09,-0.113,0.123,-0.226,-0.371,-0.699,-1.176,-0.865,-0.61,-0.451,-0.029,-0.291,-0.328,0.083,-0.227,-0.48,-0.49,-0.21,-0.319,-0.086,-0.303,-0.088,0.087,0.124,-0.436,-1.391,-0.926,-0.561,0.175,-0.002,-0.128,-0.181,-0.126,-0.365,0.061,-0.087,0.0,0.048,-0.143,0.058,0.087,-0.412,-0.342,-0.186,0.068,-0.352,-0.372,0.111,-0.246,-0.153,-0.23,-0.405,-0.224,-0.282,-0.128,-0.249,-0.374,0.261,-0.552,-0.524,-0.17],"z":[0.69,1.08,1.3,1.47,1.41,1.27,1.07,0.73,0.52,0.5,0.5,0.5,1.27,1.35,1.09,0.75,0.75,0.93,0.93,0.15,0.15,0.54,0.64,0.4,0.4,0.84,1.27,1.28,1.13,0.82,-0.1,0.52,0.52,1.45,1.45,1.32,1.27,0.75,1.27,0.79,1.07,1.07,1.03,0.91,1.03,1.21,1.21,1.03,1.03,1.19,1.19,0.97,0.61,0.34,0.34,0.42,0.47,0.47,0.55,0.73,0.56,0.73,0.94,0.96,1.14,1.14,1.13,0.92,1.13,0.92,0.86,0.3,0.3,0.3,0.76,0.99,1.0,1.0,0.22,0.07,0.22,0.57,1.09,1.44,1.39,1.39,1.15,1.15,1.15,1.16,1.16,1.16,1.06,1.04,1.04,1.45,1.45,1.63,1.63,1.49,1.49,1.49,1.59,2.38,2.38,1.93,1.47,1.13,1.08,1.15,1.57,1.57,1.57,1.52,1.52,1.52,1.51,1.72,1.26,1.19,1.19,1.44,1.44,0.08,-0.2,-0.05,0.1,0.23,0.7,1.13,1.13,1.08,-0.36,-0.04,-0.18,-0.18,-0.18,0.04,0.2,0.25,0.25,0.49,0.49,0.67,0.26,-1.04,-1.04,-0.57,-0.26,0.58,0.58,-0.54,-0.54,0.1,1.17,1.18,1.24,1.35,1.25,1.0,0.91,0.5,0.06,0.48,0.48,0.87,0.88,1.19,1.11,0.69,1.25,1.25,1.25,1.07,1.04,0.92,0.92,0.92,1.29,1.29,1.19,0.92,0.91,1.1,1.26,1.1,0.78,0.67,0.28,0.93,1.04,1.56,1.52,1.23,0.23,0.23,0.61,0.87,1.06,0.68,0.68,0.67,0.67,0.29,0.29,0.34,0.34,0.34,0.3,0.5,0.99,1.26,1.06,1.06,0.09,-0.9,0.09,0.51,0.51,0.22,-0.45,-0.84,-1.6,-1.26,-0.87,-0.6,0.1,0.1,0.38,0.22,0.22,-0.62,-0.62,-0.14,0.07,0.07,0.75,0.75,0.97,0.97,-0.59,-2.47,-2.47,-1.07,1.08,1.08,0.6,0.46,-0.02,-0.02,0.64,0.82,1.09,1.09,1.31,1.31,0.61,0.61,0.38,0.38,0.38,-0.01,-0.01,0.28,0.4,0.4,0.21,0.03,0.01,0.08,0.13,0.35,0.13,-0.18,-0.18,-0.18,-0.13],"x":[1.021,1.024,1.368,1.122,1.282,1.191,1.07,0.996,1.047,1.134,1.102,0.93,0.943,1.113,1.053,1.02,1.083,1.093,0.982,0.841,0.891,0.959,1.043,0.992,0.921,0.956,1.011,1.053,0.926,0.964,0.994,1.114,0.71,1.082,1.055,0.933,0.898,1.225,0.367,0.497,0.975,1.09,0.901,1.046,1.041,1.016,1.104,1.075,0.881,1.1,1.161,1.075,0.532,0.401,0.72,1.024,0.71,1.192,0.978,0.932,1.117,0.978,1.002,1.111,1.116,1.162,1.167,0.893,1.155,1.193,1.107,0.723,0.806,1.054,1.006,1.099,0.881,1.032,0.915,0.982,0.972,0.914,1.027,0.947,1.047,1.003,1.088,1.035,0.958,1.285,1.164,0.968,1.146,1.042,1.102,0.858,1.053,1.06,0.959,1.029,1.103,0.943,1.027,1.093,1.223,1.096,0.936,0.851,0.956,1.04,1.066,1.05,1.138,1.16,1.193,0.974,1.016,1.137,1.029,0.848,0.967,1.107,0.981,0.737,0.768,0.872,0.651,0.913,0.797,0.865,0.788,0.841,0.898,0.778,0.739,0.8,0.613,0.886,0.782,0.911,0.843,0.986,0.732,0.794,0.844,-0.072,0.45,0.716,0.822,1.089,0.87,0.646,0.831,0.87,0.872,0.803,0.941,1.036,0.963,0.913,0.901,0.964,0.874,0.94,0.758,0.994,1.008,1.052,1.097,1.077,0.99,0.961,0.944,0.877,1.036,1.037,1.094,1.162,1.046,1.094,1.0,1.066,0.944,1.21,1.177,0.85,0.825,1.057,1.215,1.032,1.13,1.087,1.041,1.074,0.834,1.066,0.887,1.065,0.996,0.763,0.687,0.891,0.894,0.775,0.728,0.866,0.844,0.648,0.398,0.882,0.901,0.677,0.822,0.914,0.706,0.937,-0.325,0.881,0.756,0.659,0.67,0.559,0.042,0.348,0.557,0.927,0.875,0.811,0.555,0.871,0.617,0.871,0.941,0.903,0.691,1.102,0.964,0.743,0.96,0.953,0.687,-0.193,0.435,0.617,0.957,0.958,0.919,1.073,0.881,0.916,0.952,0.974,0.917,0.922,0.801,0.91,0.855,0.68,0.713,0.841,0.748,0.805,0.942,0.749,0.579,0.924,0.925,0.661,0.913,0.778,0.701,0.801,0.659,0.868,0.851,0.937,0.844],"b":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"s":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"psd":{"f":[1.0,1.5,2.0,2.5,3.0,3.5,4.0,4.5,5.0,5.5,6.0,6.5,7.0,7.5,8.0,8.5,9.0,9.5,10.0,10.5,11.0,11.5,12.0,12.5,13.0,13.5,14.0,14.5,15.0,15.5,16.0,16.5,17.0,17.5,18.0,18.5,19.0,19.5,20.0,20.5,21.0,21.5,22.0,22.5,23.0,23.5,24.0,24.5,25.0,25.5,26.0,26.5,27.0,27.5,28.0,28.5,29.0,29.5,30.0,30.5,31.0,31.5,32.0,32.5,33.0,33.5,34.0,34.5,35.0,35.5,36.0,36.5,37.0,37.5,38.0,38.5,39.0,39.5,40.0],"b":[-10.834,-10.988,-11.163,-11.293,-11.401,-11.49,-11.566,-11.626,-11.582,-11.519,-11.543,-11.578,-11.72,-11.906,-11.952,-11.982,-11.861,-11.024,-10.637,-11.04,-11.94,-12.146,-12.176,-12.205,-12.234,-12.253,-12.276,-12.296,-12.315,-12.335,-12.35,-12.361,-12.369,-12.198,-11.564,-11.274,-11.277,-11.283,-11.264,-11.29,-11.282,-11.287,-11.557,-12.33,-12.539,-12.559,-12.574,-12.59,-12.602,-12.615,-12.627,-12.637,-12.649,-12.661,-12.668,-12.678,-12.687,-12.696,-12.705,-12.717,-12.726,-12.737,-12.747,-12.755,-12.762,-12.77,-12.782,-12.785,-12.793,-12.807,-12.808,-12.813,-12.828,-12.835,-12.844,-12.854,-12.856,-12.865,-12.874],"x":[-10.983,-11.198,-11.429,-11.598,-11.731,-11.853,-11.949,-11.785,-11.292,-11.037,-11.043,-11.084,-11.318,-11.997,-12.125,-11.679,-10.318,-10.005,-10.48,-11.666,-12.292,-12.452,-12.564,-12.651,-12.719,-12.771,-12.82,-12.857,-12.89,-12.923,-12.922,-12.969,-12.952,-12.681,-11.934,-11.638,-11.632,-11.585,-11.607,-11.673,-11.695,-11.718,-12.002,-12.865,-13.164,-13.219,-13.243,-13.254,-13.281,-13.292,-13.344,-13.367,-13.382,-13.388,-13.394,-13.407,-13.43,-13.437,-13.48,-13.466,-13.481,-13.499,-13.501,-13.522,-13.541,-13.538,-13.545,-13.58,-13.566,-13.557,-13.586,-13.612,-13.607,-13.61,-13.609,-13.656,-13.666,-13.67,-13.672]},"sub-06":{"t":[5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120,125,130,135,140,145,150,155,160,165,170,175,180,185,190,195,200,205,210,215,220,225,230,235,240,245,250,255,260,265,270,275,280,285,290,295,300,305,310,315,320,325,330,335,340,345,350,355,360,365,370,375,380,385,390,395,400,405,410,415,420,425,430,435,440,445,450,455,460,465,470,475,480,485,490,495,500,505,510,515,520,525,530,535,540,545,550,555,560,565,570,575,580,585,590,595,600,605,610,615,620,625,630,635,640,645,650,655,660,665,670,675,680,685,690,695,700,705,710,715,720,725,730,735,740,745,750,755,760,765,770,775,780,785,790,795,800,805,810,815,820,825,830,835,840,845,850,855,860,865,870,875,880,885,890,895,900,905,910,915,920,925,930,935,940,945,950,955,960,965,970,975,980,985,990,995,1000,1005,1010,1015,1020,1025,1030,1035,1040,1045,1050,1055,1060,1065,1070,1075,1080,1085,1090,1095,1100,1105,1110,1115,1120,1125,1130,1135,1140,1145,1150,1155,1160,1165,1170,1175,1180,1185,1190,1195,1200,1205,1210,1215,1220,1225,1230,1235,1240,1245,1250,1255,1260,1265,1270,1275,1280,1285,1290,1295,1300,1305,1310,1315,1320,1325,1330,1335,1340,1345,1350,1355,1360,1365,1370,1375,1380,1385,1390,1395,1400,1405,1410,1415,1420,1425,1430,1435,1440,1445,1450,1455,1460,1465,1470,1475,1480,1485,1490,1495,1500,1505,1510,1515,1520,1525,1530,1535,1540,1545,1550,1555,1560,1565,1570,1575,1580,1585,1590,1595,1600,1605,1610,1615,1620,1625,1630,1635,1640,1645,1650,1655,1660,1665,1670,1675,1680,1685,1690,1695,1700,1705,1710,1715,1720,1725,1730,1735,1740,1745,1750,1755,1760,1765,1770,1775,1780,1785,1790,1795,1800,1805,1810,1815,1820,1825,1830,1835,1840,1845,1850,1855,1860,1865,1870,1875,1880,1885,1890,1895,1900,1905,1910,1915,1920,1925,1930,1935,1940,1945,1950,1955,1960,1965,1970,1975,1980,1985,1990,1995,2000,2005,2010,2015,2020,2025,2030,2035,2040,2045,2050,2055,2060,2065,2070,2075,2080,2085,2090,2095,2100,2105,2110,2115,2120,2125,2130,2135,2140,2145,2150,2155,2160,2165,2170,2175,2180,2185,2190,2195,2200,2205,2210,2215,2220,2225,2230,2235,2240,2245,2250,2255,2260,2265,2270,2275,2280,2285,2290,2295,2300,2305,2310,2315,2320,2325,2330,2335,2340,2345,2350,2355,2360,2365,2370,2375,2380,2385,2390,2395],"p":[62,68,69,70,80,84,70,67,66,66,75,75,67,65,65,74,75,75,71,74,70,72,72,71,71,63,68,75,75,66,71,71,67,67,72,72,72,68,65,64,63,74,74,62,81,81,67,72,72,67,63,63,67,69,73,72,64,62,65,-1,-1,-1,-1,-1,-1,62,75,75,71,67,72,72,75,81,78,69,66,68,65,64,67,62,62,62,67,75,75,75,78,76,64,72,72,68,63,68,79,79,237,237,66,65,73,77,216,216,77,80,72,78,78,68,72,67,61,67,67,65,68,217,217,67,74,74,70,75,66,70,70,78,78,64,64,67,68,64,69,73,73,67,74,76,76,64,59,63,67,66,63,69,69,58,63,64,75,76,75,77,70,64,62,64,63,66,68,74,74,71,371,371,68,63,64,72,73,78,78,57,64,66,66,61,70,70,63,60,74,74,65,71,78,73,67,62,67,71,71,65,76,83,75,67,66,68,74,70,69,69,66,72,69,66,67,209,209,68,77,77,68,64,63,61,67,71,71,65,65,63,65,64,64,68,65,74,74,69,77,74,65,70,70,71,71,60,69,69,67,70,68,64,197,197,65,67,73,73,76,76,71,73,69,62,61,68,68,73,75,65,292,292,76,73,62,199,199,73,64,82,82,93,87,70,70,67,74,80,80,77,68,64,69,81,74,66,62,58,65,70,70,-1,-1,-1,-1,-1,-1,-1,-1,-1,70,68,69,64,67,78,71,86,80,63,63,67,63,65,64,68,68,62,60,63,76,76,60,60,57,66,66,63,68,65,62,69,69,69,65,74,74,66,70,70,62,66,67,66,66,68,67,74,71,68,63,66,242,242,75,76,268,268,71,76,67,75,70,65,58,63,62,67,70,66,71,72,70,69,66,66,63,63,62,67,62,59,60,58,63,65,69,65,75,74,73,73,66,66,73,73,65,70,70,63,63,61,61,65,66,72,81,357,357,68,77,80,63,330,330,64,61,62,60,68,67,68,69,70,70,61,67,72,68,67,73,71,68,72,69,73,70,328,328,63,221,221,70,64,67,71,72,69,70,71,70,68,72,71,68,64,70,74,71,71,70,74,74,68,70,74,73,66,74,74,67]}};
+const NS = "http://www.w3.org/2000/svg";
+const css = n => `var(--${n})`;
+function el(p, tag, a = {}, txt) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in a) e.setAttribute(k, a[k]);
+  if (txt != null) e.textContent = txt;
+  p.appendChild(e); return e;
+}
+const scale = (d0, d1, r0, r1) => v => r0 + (v - d0) / (d1 - d0) * (r1 - r0);
+const symlog = z => Math.sign(z) * Math.log10(1 + Math.abs(z));
+const STATE = [css("blue"), css("green"), css("orange")];
+const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+function path(pts) { let s = "", pen = false; for (const [a, b] of pts) { if (b == null) { pen = false; continue; } s += (pen ? "L" : "M") + a.toFixed(1) + " " + b.toFixed(1); pen = true; } return s; }
+function yaxis(s, Y, x0, x1, ticks) {
+  ticks.forEach(([v, lab]) => {
+    el(s, "line", {x1: x0, x2: x1, y1: Y(v), y2: Y(v), stroke: css("grid")});
+    el(s, "text", {x: x0 - 8, y: Y(v) + 4, "text-anchor": "end"}, lab);
+  });
+}
+function xmin(s, X, y, ticks) { ticks.forEach(v => el(s, "text", {x: X(v), y, "text-anchor": "middle"}, (v / 60) + " min")); }
+const MIN = [0, 600, 1200, 1800, 2400];
+function truth(s, X, a, b, y0, y1) { el(s, "rect", {x: X(a), y: y1, width: X(b) - X(a), height: y0 - y1, fill: css("truth")}); }
+function legend(s, x, y, items) {
+  items.forEach(([n, c, kind]) => {
+    if (kind === "line") el(s, "line", {x1: x, x2: x + 16, y1: y - 4, y2: y - 4, stroke: c, "stroke-width": 2.4, "stroke-dasharray": kind === "dash" ? "4 3" : null});
+    else el(s, "rect", {x, y: y - 10, width: 12, height: 12, fill: c, rx: 2});
+    el(s, "text", {x: x + 20, y}, n); x += 26 + n.length * 8.2;
+  });
+}
+const S3 = D["sub-03"];
+const segMed = (vals, seg) => { const m = {}; [...new Set(seg)].forEach(k => m[k] = median(vals.filter((_, i) => seg[i] === k))); return m; };
+
+// step tracker on step slides
+const NAMES = ["input", "windows", "features", "segment", "baseline", "classify", "validate"];
+document.querySelectorAll(".slide[data-step]").forEach(sl => {
+  const k = +sl.dataset.step, d = document.createElement("div"); d.className = "mini";
+  NAMES.forEach((n, i) => { const sp = document.createElement("span"); sp.textContent = `${i + 1} ${n}`; if (i + 1 === k) sp.className = "on" + (k === 7 ? " g" : ""); d.appendChild(sp); });
+  sl.prepend(d);
+});
+
+// hero
+(() => {
+  const s = document.getElementById("hero"), r = D["sub-04"];
+  const X = scale(0, 2700, 20, 1110), Y = scale(-0.2, Math.max(...r.li) + .1, 235, 15);
+  for (let i = 1; i < r.t.length; i++)
+    el(s, "line", {x1: X(r.t[i - 1]), x2: X(r.t[i]), y1: Y(r.li[i - 1]), y2: Y(r.li[i]), stroke: STATE[r.s[i]] || css("muted"), "stroke-width": 2.4, "stroke-linecap": "round"});
+})();
+
+// step 1: electrode map
+(() => {
+  const s = document.getElementById("head"), cx = 220, cy = 225, R = 180;
+  const P = {Fp1:[-.31,.95],Fp2:[.31,.95],F7:[-.81,.59],F3:[-.4,.55],Fz:[0,.5],F4:[.4,.55],F8:[.81,.59],T7:[-1,0],C3:[-.5,0],Cz:[0,0],C4:[.5,0],T8:[1,0],P7:[-.81,-.59],P3:[-.4,-.55],Pz:[0,-.5],P4:[.4,-.55],P8:[.81,-.59],PO3:[-.3,-.77],POz:[0,-.77],PO4:[.3,-.77],O1:[-.31,-.95],Oz:[0,-1],O2:[.31,-.95]};
+  const ROI = ["P3","Pz","P4","P7","P8","PO3","POz","PO4","O1","Oz","O2"], BAD = ["Pz","T8"];
+  el(s, "path", {d: `M${cx - 16} ${cy - R + 2} L${cx} ${cy - R - 20} L${cx + 16} ${cy - R + 2}`, fill: "none", stroke: css("faint"), "stroke-width": 2});
+  el(s, "circle", {cx, cy, r: R, fill: css("card"), stroke: css("faint"), "stroke-width": 2});
+  for (const [n, [x, y]] of Object.entries(P)) {
+    const px = cx + x * R * .86, py = cy - y * R * .86, roi = ROI.includes(n), bad = BAD.includes(n);
+    el(s, "circle", {cx: px, cy: py, r: 17, fill: roi && !bad ? css("blue") : css("card"), stroke: bad ? css("orange") : roi ? css("blue") : css("faint"), "stroke-width": bad ? 2.5 : 1.5, "stroke-dasharray": bad ? "4 3" : null});
+    el(s, "text", {x: px, y: py + 4, "text-anchor": "middle", style: `font-size:11px;fill:${roi && !bad ? "#fff" : "var(--muted)"}`}, n);
+  }
+  legend(s, 20, 432, [["ROI", css("blue")], ["bad (sub-06)", css("orange")]]);
+})();
+
+// step 2: peak-to-peak sub-06
+(() => {
+  const s = document.getElementById("ptp"), r = D["sub-06"];
+  const X = scale(0, 2400, 70, 1100), Y = scale(0, 300, 250, 30);
+  yaxis(s, Y, 70, 1100, [[0, "0"], [100, "100"], [150, "150"], [200, "200"], [300, "300"]]);
+  el(s, "text", {x: 70, y: 16, class: "ttl"}, "sub-06: peak-to-peak per 10 s window, max over ROI channels (µV)");
+  el(s, "line", {x1: 70, x2: 1100, y1: Y(150), y2: Y(150), stroke: css("orange"), "stroke-dasharray": "5 4", "stroke-width": 1.4});
+  r.t.forEach((t, i) => {
+    const p = r.p[i];
+    if (p < 0) el(s, "rect", {x: X(t) - 1.5, y: 30, width: 3, height: 220, fill: css("muted"), opacity: .35});
+    else el(s, "circle", {cx: X(t), cy: Y(Math.min(p, 298)), r: 2.4, fill: p > 150 ? css("orange") : css("blue")});
+  });
+  xmin(s, X, 272, MIN);
+  legend(s, 640, 16, [["valid", css("blue")], ["> 150 µV", css("orange")], ["BAD_movement", css("muted")]]);
+})();
+
+// step 3: PSD
+(() => {
+  const s = document.getElementById("psd"), p = D.psd;
+  const all = p.b.concat(p.x), lo = Math.floor(Math.min(...all)), hi = Math.ceil(Math.max(...all));
+  const X = scale(0, 40, 80, 690), Y = scale(lo, hi, 370, 40);
+  [["θ", 4, 8], ["α", 8, 12], ["β", 12, 30]].forEach(([n, a, b], k) => {
+    el(s, "rect", {x: X(a), y: 40, width: X(b) - X(a), height: 330, fill: css("muted"), opacity: [.07, .14, .05][k]});
+    el(s, "text", {x: (X(a) + X(b)) / 2, y: 58, "text-anchor": "middle", style: "fill:var(--ink);font-size:15px"}, n);
+  });
+  const yt = []; for (let v = lo; v <= hi; v++) yt.push([v, `1e${v}`]);
+  yaxis(s, Y, 80, 690, yt);
+  [0, 10, 20, 30, 40].forEach(v => el(s, "text", {x: X(v), y: 392, "text-anchor": "middle"}, v));
+  el(s, "text", {x: 690, y: 412, "text-anchor": "end"}, "frequency (Hz)");
+  el(s, "text", {x: 80, y: 24, class: "ttl"}, "sub-03: median PSD over ROI (V²/Hz)");
+  el(s, "line", {x1: X(10.01), x2: X(10.01), y1: 40, y2: 370, stroke: css("ink"), "stroke-dasharray": "3 3"});
+  el(s, "text", {x: X(10.01) + 4, y: 78, style: "fill:var(--ink)"}, "IAF 10.01");
+  el(s, "path", {d: path(p.f.map((f, i) => [X(f), Y(p.b[i])])), fill: "none", stroke: css("blue"), "stroke-width": 2.4});
+  el(s, "path", {d: path(p.f.map((f, i) => [X(f), Y(p.x[i])])), fill: "none", stroke: css("orange"), "stroke-width": 2.4});
+  legend(s, 430, 24, [["alert baseline", css("blue")], ["fatigued", css("orange")]]);
+})();
+
+// step 4: segments
+(() => {
+  const s = document.getElementById("seg"), r = S3;
+  const X = scale(0, 2700, 70, 1100), Y = scale(-0.1, 4.4, 300, 30);
+  yaxis(s, Y, 70, 1100, [[0, "0"], [1, "1"], [2, "2"], [3, "3"], [4, "4"]]);
+  el(s, "text", {x: 70, y: 16, class: "ttl"}, "sub-03: log((θ+α)/β) per window, change points (dotted) and segment medians");
+  el(s, "path", {d: path(r.t.map((t, i) => [X(t), Y(r.li[i])])), fill: "none", stroke: css("muted"), "stroke-width": 1.2, opacity: .7});
+  const m = segMed(r.li, r.seg);
+  let a = 0;
+  for (let i = 1; i <= r.t.length; i++) {
+    if (i === r.t.length || r.seg[i] !== r.seg[a]) {
+      const x0 = X(r.t[a] - 2.5 * 2), x1 = X(r.t[i - 1] + 5);
+      el(s, "line", {x1: x0, x2: x1, y1: Y(m[r.seg[a]]), y2: Y(m[r.seg[a]]), stroke: css("blue"), "stroke-width": 4, "stroke-linecap": "butt"});
+      if (i < r.t.length) el(s, "line", {x1: X((r.t[i - 1] + r.t[i]) / 2), x2: X((r.t[i - 1] + r.t[i]) / 2), y1: 30, y2: 300, stroke: css("ink"), "stroke-dasharray": "2 3", opacity: .55});
+      a = i;
+    }
+  }
+  xmin(s, X, 322, MIN);
+})();
+
+// step 5: baseline + z
+(() => {
+  const s = document.getElementById("base"), r = S3;
+  const X = scale(0, 2700, 60, 750);
+  let Y = scale(-0.1, 4.4, 160, 30);
+  yaxis(s, Y, 60, 750, [[0, "0"], [2, "2"], [4, "4"]]);
+  el(s, "text", {x: 60, y: 16, class: "ttl"}, "log index · green = baseline windows");
+  el(s, "path", {d: path(r.t.map((t, i) => [X(t), r.b[i] ? null : Y(r.li[i])])), fill: "none", stroke: css("muted"), "stroke-width": 1.4});
+  r.t.forEach((t, i) => { if (r.b[i]) el(s, "circle", {cx: X(t), cy: Y(r.li[i]), r: 2, fill: css("green")}); });
+  Y = scale(-0.8, symlog(160), 345, 215);
+  yaxis(s, Y, 60, 750, [[symlog(-3), "−3"], [0, "0"], [symlog(10), "10"], [symlog(100), "100"]]);
+  el(s, "text", {x: 60, y: 200, class: "ttl"}, "robust z per window (log scale)");
+  el(s, "path", {d: path(r.t.map((t, i) => [X(t), Y(symlog(r.zr[i]))])), fill: "none", stroke: css("blue"), "stroke-width": 1.6});
+  xmin(s, X, 368, MIN);
+})();
+
+// step 6: classify
+(() => {
+  const s = document.getElementById("cls"), r = S3;
+  const X = scale(0, 2700, 70, 1100), Y = scale(-0.6, symlog(160), 250, 30);
+  truth(s, X, 1920, 2700, 250, 30);
+  yaxis(s, Y, 70, 1100, [[0, "0"], [symlog(2), "2"], [symlog(10), "10"], [symlog(100), "100"]]);
+  el(s, "text", {x: 70, y: 16, class: "ttl"}, "sub-03: median z per segment (log scale) · dashed = threshold 2 · shading = true fatigue");
+  el(s, "line", {x1: 70, x2: 1100, y1: Y(symlog(2)), y2: Y(symlog(2)), stroke: css("orange"), "stroke-dasharray": "5 4", "stroke-width": 1.4});
+  const m = segMed(r.zr, r.seg); let a = 0;
+  for (let i = 1; i <= r.t.length; i++) if (i === r.t.length || r.seg[i] !== r.seg[a]) {
+    el(s, "line", {x1: X(r.t[a] - 5), x2: X(r.t[i - 1] + 5), y1: Y(symlog(m[r.seg[a]])), y2: Y(symlog(m[r.seg[a]])), stroke: STATE[r.s[a]], "stroke-width": 5});
+    a = i;
+  }
+  el(s, "text", {x: 62, y: 300, "text-anchor": "end"}, "found");
+  el(s, "text", {x: 62, y: 336, "text-anchor": "end"}, "truth");
+  r.t.forEach((t, i) => el(s, "rect", {x: X(t - 5), y: 285, width: X(10) - X(0) + .6, height: 22, fill: STATE[r.s[i]]}));
+  [[0, 360, 1], [360, 1920, 0], [1920, 2700, 2]].forEach(([a, b, k]) => el(s, "rect", {x: X(a), y: 321, width: X(b) - X(a), height: 22, fill: STATE[k]}));
+  xmin(s, X, 366, MIN);
+  legend(s, 70, 394, [["alert", STATE[0]], ["warmup", STATE[1]], ["fatigued", STATE[2]]]);
+  el(s, "text", {x: 1100, y: 394, "text-anchor": "end"}, "warmup end 377.5 s (true 360) · onset 1952.5 s (true 1920)");
+})();
+
+// step 7: slope
+(() => {
+  const s = document.getElementById("slope"), r = S3;
+  const X = scale(0, 2700, 60, 520), Y = scale(1.25, 2.3, 340, 30);
+  yaxis(s, Y, 60, 740, [[1.4, "1.4"], [1.6, "1.6"], [1.8, "1.8"], [2.0, "2.0"], [2.2, "2.2"]]);
+  el(s, "text", {x: 60, y: 16, class: "ttl"}, "sub-03: aperiodic exponent χ per window");
+  r.t.forEach((t, i) => el(s, "circle", {cx: X(t), cy: Y(r.x[i]), r: r.b[i] ? 2.2 : 1.8, fill: r.b[i] ? css("green") : css("muted"), opacity: r.b[i] ? 1 : .6}));
+  xmin(s, X, 362, [0, 900, 1800, 2700]);
+  const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(p * (s.length - 1))]; };
+  [["baseline", r.x.filter((_, i) => r.b[i]), css("green"), 600], ["rest", r.x.filter((_, i) => !r.b[i]), css("orange"), 690]].forEach(([n, v, c, cx]) => {
+    el(s, "line", {x1: cx, x2: cx, y1: Y(q(v, .05)), y2: Y(q(v, .95)), stroke: c, "stroke-width": 1.5});
+    el(s, "rect", {x: cx - 22, y: Y(q(v, .75)), width: 44, height: Math.max(2, Y(q(v, .25)) - Y(q(v, .75))), fill: c, opacity: .35, stroke: c});
+    el(s, "line", {x1: cx - 22, x2: cx + 22, y1: Y(median(v)), y2: Y(median(v)), stroke: c, "stroke-width": 3});
+    el(s, "text", {x: cx, y: 362, "text-anchor": "middle"}, n);
+  });
+})();
+
+// sim table
+(() => {
+  const rows = [
+    ["sub-01", "clean, late onset", "1 / 1", "+27.5", "98.7 %", "pass"],
+    ["sub-02", "null, never tires", "0 / 0", "–", "100.0 %", "–"],
+    ["sub-03", "warmup + late fatigue", "1 / 1", "+32.5", "98.7 %", "pass"],
+    ["sub-04", "two episodes, recovery", "2 / 2", "−37.5", "96.5 %", "pass"],
+    ["sub-05 ses-01", "500 Hz, onset", "1 / 1", "+47.5", "97.6 %", "pass"],
+    ["sub-05 ses-02", "500 Hz, no fatigue", "0 / 0", "–", "100.0 %", "fail*"],
+    ["sub-06", "low alpha, artifacts, bads", "1 / 1", "+67.5", "97.1 %", "pass"],
+    ["sub-07", "clean, earlier onset", "1 / 1", "+2.5", "99.8 %", "pass"],
+  ];
+  const tb = document.getElementById("simtab");
+  rows.forEach(r => { const tr = document.createElement("tr"); r.forEach((v, i) => { const td = document.createElement("td"); td.textContent = v; if (i === 1) { td.style.fontFamily = "var(--sans)"; td.style.textAlign = "left"; td.style.color = "var(--muted)"; } if (v === "fail*") td.className = "bad"; tr.appendChild(td); }); tb.appendChild(tr); });
+  const tr = document.createElement("tr"), td = document.createElement("td"); td.colSpan = 6; td.style.cssText = "font-family:var(--sans);font-size:15px;color:var(--muted);text-align:left;border:0;padding-top:12px";
+  td.textContent = "* expected: no fatigue, so the baseline can't be flatter than the rest. Onset error = found − true; positive = late.";
+  tr.appendChild(td); tb.appendChild(tr);
+})();
+
+// sensitivity
+(() => {
+  const s = document.getElementById("sens");
+  const groups = [
+    ["min_segment_s", [["30 s", 13.3], ["60 s", 35.8, 1], ["120 s", 40.8]]],
+    ["window_s", [["5 s", 18.3], ["10 s", 35.8, 1], ["20 s", 28.3]]],
+    ["penalty_scale", [["1.5", 35.8], ["3", 35.8, 1], ["6", 25.8]]],
+    ["z_threshold", [["1.5", 35.8], ["2", 35.8, 1], ["3", 35.8]]],
+  ];
+  const L = 170, R = 640, X = scale(0, 45, L, R);
+  el(s, "text", {x: 0, y: 14, class: "ttl"}, "mean |onset error| (s) over 7 recordings with fatigue");
+  [0, 10, 20, 30, 40].forEach(v => { el(s, "line", {x1: X(v), x2: X(v), y1: 30, y2: 410, stroke: css("grid")}); el(s, "text", {x: X(v), y: 426, "text-anchor": "middle"}, v); });
+  let y = 40;
+  groups.forEach(([name, vals]) => {
+    el(s, "text", {x: 0, y: y + 14, style: "fill:var(--ink)"}, name);
+    vals.forEach(([lab, v, def]) => {
+      el(s, "text", {x: L - 10, y: y + 15, "text-anchor": "end"}, lab);
+      el(s, "rect", {x: L, y: y + 2, width: X(v) - L, height: 18, fill: def ? css("muted") : css("blue"), rx: 2});
+      el(s, "text", {x: X(v) + 6, y: y + 16, style: "fill:var(--ink)"}, v.toFixed(1));
+      y += 24;
+    });
+    y += 22;
+  });
+  el(s, "text", {x: R, y: 14, "text-anchor": "end"}, "grey = default");
+})();
+
+// real data
+(() => {
+  const s = document.getElementById("real"), r = D["sub-31"];
+  const X = scale(0, r.t[r.t.length - 1], 50, 750), Y = scale(-3, 4, 290, 20);
+  yaxis(s, Y, 50, 750, [[-2, "−2"], [0, "0"], [2, "2"], [4, "4"]]);
+  xmin(s, X, 312, MIN);
+  r.t.forEach((t, i) => { if (r.b[i]) el(s, "rect", {x: X(t) - 2, y: 20, width: 4, height: 270, fill: css("green"), opacity: .12}); });
+  el(s, "line", {x1: 50, x2: 750, y1: Y(2), y2: Y(2), stroke: css("orange"), "stroke-dasharray": "5 4", "stroke-width": 1.4});
+  el(s, "path", {d: path(r.t.map((t, i) => [X(t), r.z[i] < -50 ? null : Y(r.z[i])])), fill: "none", stroke: css("blue"), "stroke-width": 1.8});
+  el(s, "text", {x: 58, y: 36}, "green bands = baseline windows");
+})();
+
+// deck
+const slides = [...document.querySelectorAll(".slide")];
+let cur = 0, t0 = null, timer = null;
+function fit() {
+  const sc = Math.min((innerWidth - 32) / 1280, (innerHeight - 56) / 720);
+  slides.forEach(sl => { sl.style.setProperty("--sc", `scale(${sc})`); sl.style.transform = `scale(${sc})`; });
+}
+function show(i) {
+  cur = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((s, k) => s.classList.toggle("on", k === cur));
+  document.getElementById("count").textContent = `${cur + 1} / ${slides.length}`;
+  document.getElementById("ncount").textContent = `slide ${cur + 1}`;
+  document.getElementById("ntext").textContent = slides[cur].dataset.notes || "";
+  document.getElementById("prog").style.width = `${(cur + 1) / slides.length * 100}%`;
+  if (location.hash !== "#s" + (cur + 1)) history.replaceState(null, "", "#s" + (cur + 1));
+}
+function toggleNotes() {
+  const n = document.getElementById("notes"); n.hidden = !n.hidden;
+  if (!n.hidden && !timer) { t0 = Date.now(); timer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); document.getElementById("ntime").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")} / 08:00`; }, 500); }
+}
+addEventListener("keydown", e => {
+  if (["ArrowRight", "PageDown", " ", "Enter"].includes(e.key)) { e.preventDefault(); show(cur + 1); }
+  else if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); show(cur - 1); }
+  else if (e.key === "Home") show(0);
+  else if (e.key === "End") show(slides.length - 1);
+  else if (e.key === "n" || e.key === "N") toggleNotes();
+});
+document.getElementById("next").onclick = () => show(cur + 1);
+document.getElementById("prev").onclick = () => show(cur - 1);
+document.getElementById("nbtn").onclick = toggleNotes;
+let tx = null;
+addEventListener("touchstart", e => tx = e.touches[0].clientX, {passive: true});
+addEventListener("touchend", e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 50) show(cur + (dx < 0 ? 1 : -1)); tx = null; });
+addEventListener("resize", fit);
+fit();
+const m = /^#s(\d+)$/.exec(location.hash);
+show(m ? +m[1] - 1 : 0);
+</script>
