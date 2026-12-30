@@ -1,7 +1,7 @@
 import numpy as np
 
 from fateeg import FatigueConfig
-from fateeg.steps.s7_validate import slope_sanity_check
+from fateeg.steps.s7_validate import independent_windows, slope_sanity_check
 
 
 def test_flatter_baseline_passes():
@@ -13,3 +13,8 @@ def test_flatter_baseline_passes():
 
 def test_whole_session_baseline_has_no_check():
     assert slope_sanity_check(np.ones(10), np.ones(10, bool), FatigueConfig())["slope_check_passed"] is None
+
+
+def test_only_non_overlapping_windows_are_tested():
+    assert independent_windows(6, FatigueConfig()).tolist() == [True, False, True, False, True, False]
+    assert independent_windows(3, FatigueConfig(step_s=10.0)).all()

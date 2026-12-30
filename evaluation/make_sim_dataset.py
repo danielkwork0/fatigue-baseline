@@ -47,7 +47,7 @@ def simulate(rec):
     duration = rec["duration_min"] * 60
     n = int(duration * sfreq)
     t = np.arange(n) / sfreq
-    drowsy = drowsiness(t, duration, rec.get("warmup_min", 0), rec["onset_min"], rec.get("episodes", []))
+    drowsy = rec.get("effect", 1.0) * drowsiness(t, duration, rec.get("warmup_min", 0), rec["onset_min"], rec.get("episodes", []))
     alpha_gain = rec.get("alpha_gain", 1.0)
     chunk = CHUNK_S * sfreq
 
@@ -83,6 +83,18 @@ def simulate(rec):
     return as_cleaned(raw)
 
 
+def ground_truth_row(rec):
+    return {
+        "subject": rec["subject"], "session": rec["session"] or "n/a",
+        "duration_s": rec["duration_min"] * 60, "sfreq": rec["sfreq"],
+        "fatigue_onset_s": rec["onset_min"] * 60 if rec["onset_min"] is not None else "n/a",
+        "warmup_end_s": rec.get("warmup_min", 0) * 60 or "n/a",
+        "episodes_s": ";".join(f"{a * 60}-{b * 60}" for a, b in rec.get("episodes", [])) or "n/a",
+        "bads": ",".join(rec.get("bads", [])) or "n/a",
+        "note": rec["note"],
+    }
+
+
 def main():
     if BIDS_ROOT.exists():
         shutil.rmtree(BIDS_ROOT)
@@ -91,15 +103,7 @@ def main():
         raw = simulate(rec)
         path = mne_bids.BIDSPath(subject=rec["subject"], session=rec["session"], task=TASK, root=BIDS_ROOT, datatype="eeg")
         write_bids(raw, path)
-        rows.append({
-            "subject": rec["subject"], "session": rec["session"] or "n/a",
-            "duration_s": rec["duration_min"] * 60, "sfreq": rec["sfreq"],
-            "fatigue_onset_s": rec["onset_min"] * 60 if rec["onset_min"] is not None else "n/a",
-            "warmup_end_s": rec.get("warmup_min", 0) * 60 or "n/a",
-            "episodes_s": ";".join(f"{a * 60}-{b * 60}" for a, b in rec.get("episodes", [])) or "n/a",
-            "bads": ",".join(rec.get("bads", [])) or "n/a",
-            "note": rec["note"],
-        })
+        rows.append(ground_truth_row(rec))
         print(f"wrote {path.basename}")
     pd.DataFrame(rows).to_csv(RAW_DIR / "sim_ground_truth.tsv", sep="\t", index=False)
 

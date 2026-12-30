@@ -66,6 +66,7 @@ def run_pipeline(raw, cfg):
         "is_warmup": state == s6_classify.WARMUP,
     })
 
+    tested = valid & s7_validate.independent_windows(len(centers), cfg)
     episodes = s6_classify.fatigue_episodes(centers, state, cfg.step_s, raw.times[-1])
     warmup_times = trajectory.loc[trajectory["is_warmup"], "time_s"]
     profile = {
@@ -82,7 +83,7 @@ def run_pipeline(raw, cfg):
         "valid_epochs_percentage": round(float(100 * valid.mean()), 1),
         "fatigued_percentage": round(float(100 * trajectory["is_fatigued"].mean()), 1),
         "n_change_points": int(segment.max()),
-        **s7_validate.slope_sanity_check(exponent[valid], is_baseline[valid], cfg),
+        **s7_validate.slope_sanity_check(exponent[tested], is_baseline[tested], cfg),
         "input_warnings": input_warnings,
     }
 

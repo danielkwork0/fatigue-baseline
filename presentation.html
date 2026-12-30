@@ -96,6 +96,18 @@ td.bad{color:var(--orange)}
 .slide>svg{flex:none}
 .big{font-family:var(--mono);font-size:24px;background:var(--code);padding:14px 18px;border-radius:6px}
 </style>
+<style>
+.slide[data-step]{gap:18px}
+pre.sm{font-size:14px;line-height:1.5;padding:12px 16px}
+pre .s{color:var(--green)}
+pre .f{color:var(--blue)}
+.stack{display:grid;grid-template-columns:170px 1fr 230px;font-size:18px;border-top:1px solid var(--faint)}
+.stack>div{padding:8px 10px;border-bottom:1px solid var(--grid);line-height:1.35}
+.stack .lib{font-family:var(--mono);font-size:17px;font-weight:500}
+.stack .where{font-family:var(--mono);font-size:14px;color:var(--muted)}
+.stack .hd{font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding-block:6px}
+.tree{font-size:15px;line-height:1.5}
+</style>
 <div class="stage" id="stage">
 
 <section class="slide" data-notes="Hi. This is fatigue-baseline, a Python package that tracks fatigue in EEG during long cognitive sessions. The trace is real output from one simulated recording: blue is alert, orange is the two fatigue episodes it found. ~20 s.">
@@ -157,87 +169,278 @@ td.bad{color:var(--orange)}
   </div>
 </section>
 
-<section class="slide" data-step="1" data-notes="Step 1 only checks the input. It picks the parieto-occipital ROI, where fatigue alpha shows up, and drops bad channels. Here sub-06 has Pz and T8 marked bad, so 10 ROI channels remain. It warns, without changing anything, if the filter, reference or EOG look uncleaned. ~30 s.">
+<section class="slide" data-notes="The Python side. This is the stack. MNE does the EEG objects: Raw, Epochs, Annotations. MNE-BIDS finds and reads the files. NumPy and SciPy do the maths: Welch spectra, band integration, robust statistics, the Mann-Whitney test. Two specialised packages: specparam fits the 1/f slope and alpha peak, ruptures does change-point detection. pandas holds the per-window results. It's an installable package with a console script, so pip install -e and you have the fateeg command. ~35 s.">
+  <div class="eyebrow">Python stack</div>
+  <h2>What each library does in the package</h2>
+  <div class="stack">
+    <div class="hd">library</div><div class="hd">used for</div><div class="hd">where</div>
+    <div class="lib">mne</div><div>Raw, Epochs, Annotations, fixed-length events, <code>reject_by_annotation</code>, mne.Report</div><div class="where">s2, export/mne, report</div>
+    <div class="lib">mne-bids</div><div><code>find_matching_paths</code>, <code>read_raw_bids</code>, <code>write_raw_bids</code></div><div class="where">bids.py, simulate.py</div>
+    <div class="lib">numpy</div><div>windows × channels × freqs arrays, boolean masks, <code>default_rng(seed)</code></div><div class="where">everywhere</div>
+    <div class="lib">scipy</div><div><code>signal.welch</code>, <code>integrate.trapezoid</code>, <code>stats.median_abs_deviation</code>, <code>mannwhitneyu</code></div><div class="where">s2, s3, s5, s7</div>
+    <div class="lib">specparam</div><div>1/f exponent per window, alpha peak (<code>SpectralModel</code>, <code>SpectralGroupModel</code>)</div><div class="where">s2, s3</div>
+    <div class="lib">ruptures</div><div>PELT change-point detection</div><div class="where">s4</div>
+    <div class="lib">pandas</div><div>trajectory DataFrame, rolling median, groupby runs → annotations, summary.tsv</div><div class="where">pipeline, export</div>
+    <div class="lib">stdlib</div><div><code>dataclasses</code>, <code>argparse</code>, <code>pathlib</code>, <code>warnings</code> · plus <code>pyyaml</code>, <code>matplotlib</code></div><div class="where">config, cli</div>
+    <div class="lib">pytest</div><div>fixtures, <code>parametrize</code>, <code>tmp_path</code> · <code>pybv</code> to write BrainVision</div><div class="where">tests/</div>
+  </div>
+  <p class="note"><code>pyproject.toml</code> package: <code>pip install -e .</code> installs the <code>fateeg</code> console script (<code>fateeg = "fateeg.cli:main"</code>). Python ≥ 3.10.</p>
+</section>
+
+<section class="slide" data-notes="Architecture, the pipe-and-filter layout from the course. Each step is a pure function in its own file: arrays and a config in, arrays out. run_pipeline chains them. Dependencies only point down: cli to main to pipeline to steps to config. No numbers are hard-coded: every parameter lives in defaults.yaml and is loaded into a dataclass; a study profile overrides fields with dataclasses.replace. ~35 s.">
+  <div class="eyebrow">Architecture · pipe-and-filter</div>
+  <h2>Pure step functions, chained by one runner, configured from YAML</h2>
+  <div class="row">
+    <div class="col" style="flex:.75">
+<pre class="sm tree">src/fateeg/
+├── cli.py          <span class="c">argparse → main</span>
+├── main.py         <span class="c">run, analyze, Results</span>
+├── config.py       <span class="c">FatigueConfig</span>
+├── defaults.yaml   <span class="c">every parameter</span>
+├── bids.py · simulate.py
+├── pipeline/runner.py
+├── steps/s1_… → s7_…
+└── export/         <span class="c">files, mne, report,</span>
+                    <span class="c">dashboard</span></pre>
+      <p class="deps" style="font-size:15px"><span>cli</span> → <span>main</span> → <span>pipeline</span> → <span>steps</span> → <span>config</span></p>
+      <p class="note">Steps never import each other. <code>export</code> only reads results.</p>
+    </div>
+    <div class="col">
+<pre class="sm"><span class="c"># pipeline/runner.py</span>
+<span class="f">def</span> run_pipeline(raw, cfg):
+    roi, warns = s1_input_check.check_input(raw, cfg)
+    epochs, centers, ptp = s2_spectra.make_windows(raw, roi, cfg)
+    freqs, psd = s2_spectra.window_psd(epochs, cfg)
+    ...
+    segment = s4_segment.detect_change_points(x, cfg)</pre>
+<pre class="sm"><span class="c"># config.py</span>
+DEFAULTS = yaml.safe_load(DEFAULTS_PATH.read_text())
+
+@dataclass
+<span class="f">class</span> FatigueConfig:
+    window_s: float = DEFAULTS[<span class="s">"window_s"</span>]
+    z_threshold: float = DEFAULTS[<span class="s">"z_threshold"</span>]
+
+profile[<span class="s">"params"</span>] = replace(FatigueConfig(), **params)</pre>
+    </div>
+  </div>
+</section>
+<section class="slide" data-step="1" data-notes="Step 1 only reads. It checks raw.info for the filter and reference, looks for EOG channels, and builds the ROI with a list comprehension that drops channels in bads. sub-06 has Pz and T8 bad, so 10 of 11 ROI channels remain. Problems go out through warnings.warn and into the profile. ~25 s.">
   <div class="eyebrow">Step 1 · <span class="fn">s1_input_check.check_input</span></div>
   <h2>Check the input, pick the ROI, change nothing</h2>
   <div class="row">
-    <div class="col" style="flex:.9;align-items:center"><svg id="head" viewBox="0 0 440 440" style="width:100%;max-height:440px"></svg></div>
-    <div class="col" style="justify-content:center">
-      <p>Parieto-occipital ROI: 11 channels, <code>bads</code> excluded. sub-06 has Pz and T8 marked bad → 10 left.</p>
-      <div class="why"><div class="eyebrow">Warns when</div>
-        <p>highpass &lt; 0.5 Hz · lowpass &gt; 45 Hz · no reference recorded · EOG channels still present · no ROI channel found (then all good EEG)</p></div>
-      <p class="note">Warnings go into <code>profile["input_warnings"]</code> and <code>summary.tsv</code>. Raw data still runs, but scores aren't reliable.</p>
+    <div class="col" style="flex:.7;align-items:center"><svg id="head" viewBox="0 0 440 440" style="width:100%;max-height:400px"></svg></div>
+    <div class="col">
+<pre class="sm"><span class="f">def</span> check_input(raw, cfg):
+    problems = []
+    <span class="f">if</span> raw.info[<span class="s">"highpass"</span>] &lt; cfg.warn_highpass_below_hz:
+        problems.append(...)
+    <span class="f">if not</span> raw.info[<span class="s">"custom_ref_applied"</span>]: ...
+    <span class="f">if</span> <span class="s">"eog"</span> <span class="f">in</span> raw.get_channel_types(): ...
+    types = raw.get_channel_types()
+    good_eeg = [ch <span class="f">for</span> ch, kind <span class="f">in</span> zip(raw.ch_names, types)
+                <span class="f">if</span> kind == <span class="s">"eeg"</span>
+                <span class="f">and</span> ch <span class="f">not in</span> raw.info[<span class="s">"bads"</span>]]
+    roi = [ch <span class="f">for</span> ch <span class="f">in</span> cfg.roi <span class="f">if</span> ch <span class="f">in</span> good_eeg]
+    <span class="f">for</span> problem <span class="f">in</span> problems:
+        warnings.warn(problem, stacklevel=2)
+    <span class="f">return</span> roi, problems</pre>
+      <p style="font-size:19px">Parieto-occipital ROI, 11 channels. sub-06: Pz and T8 marked bad → 10 left. Warns on highpass &lt; 0.5 Hz, lowpass &gt; 45 Hz, no reference, EOG present.</p>
     </div>
   </div>
 </section>
 
-<section class="slide" data-step="2" data-notes="Step 2 cuts the session into 10 s windows every 5 s. Windows touching a BAD annotation are skipped, windows over 150 microvolts peak-to-peak are excluded from scoring. For sub-06, with simulated movement artifacts, that's 91 percent valid. Each window gets a Welch PSD averaged over the ROI, and a 1/f exponent from specparam, used in step 7. ~30 s.">
+<section class="slide" data-step="2" data-notes="Step 2 is mostly MNE and SciPy. make_fixed_length_events plus Epochs with reject_by_annotation gives 10 s windows every 5 s, skipping BAD spans. One np.ptp over the time axis gives peak-to-peak for all windows at once, no loop. Welch runs on the whole 3-D array, then we average over channels. specparam's group model fits the 1/f exponent for every window. sub-06: 91 percent of windows valid. ~30 s.">
   <div class="eyebrow">Step 2 · <span class="fn">s2_spectra.make_windows / window_psd / aperiodic_exponent</span></div>
   <h2>10 s windows, reject artifacts, one spectrum each</h2>
-  <svg id="ptp" viewBox="0 0 1120 300" style="width:100%"></svg>
-  <div class="row" style="flex:0 0 auto">
-    <div class="col"><p style="font-size:20px">Windows of 10 s, step 5 s. Touching <code>BAD_*</code> → skipped. Over 150 µV peak-to-peak → excluded. sub-06: <span class="k">91 % valid</span>.</p></div>
-    <div class="col"><p style="font-size:20px">Per window: Welch PSD (2 s segments, mean over ROI channels) and the aperiodic 1/f exponent χ (<code>specparam</code>).</p></div>
+  <div class="row">
+    <div class="col" style="flex:1"><svg id="ptp" viewBox="0 0 640 400" style="width:100%"></svg>
+      <p class="note">Touching <code>BAD_*</code> → skipped. Over 150 µV peak-to-peak → excluded. sub-06: 91 % valid.</p></div>
+    <div class="col" style="flex:1.05">
+<pre class="sm">events = mne.make_fixed_length_events(
+    raw, duration=cfg.window_s,
+    overlap=cfg.window_s - cfg.step_s)
+epochs = mne.Epochs(raw, events, picks=picks,
+    reject_by_annotation=<span class="f">True</span>, preload=<span class="f">True</span>)
+x = epochs.get_data()       <span class="c"># (windows, channels, samples)</span>
+ptp = np.ptp(x, axis=-1).max(axis=1)
+
+freqs, psd = welch(x, fs=sfreq,
+    nperseg=int(cfg.welch_seg_s * sfreq), axis=-1)
+psd = psd.mean(axis=1)      <span class="c"># mean over ROI channels</span>
+
+fg = SpectralGroupModel(aperiodic_mode=<span class="s">"fixed"</span>)
+fg.fit(freqs, psd, [2, 40])
+exponent = fg.get_params(<span class="s">"aperiodic"</span>, <span class="s">"exponent"</span>)</pre>
+    </div>
   </div>
 </section>
 
-<section class="slide" data-step="3" data-notes="Step 3, features. The alpha peak is found with specparam in 7 to 14 Hz, on the alert baseline of a first pass, because alpha slows as people tire. Bands are set around it: alpha is IAF plus minus 2, theta the 4 Hz below, beta up to 30. The index is log of theta plus alpha over beta. On the spectrum you see why: tired, theta and alpha go up, beta goes down. ~40 s.">
+<section class="slide" data-step="3" data-notes="Step 3. Band power is a boolean frequency mask and a trapezoid integral over the masked axis, for all windows at once. The alpha peak comes from specparam on the alert baseline of a first pass with standard bands; then the bands are rebuilt around it and the index recomputed. On the spectrum: tired, theta and alpha up, beta down. ~30 s.">
   <div class="eyebrow">Step 3 · <span class="fn">s3_features.individual_alpha_frequency / band_powers / fatigue_index</span></div>
   <h2>Bands around the person's own alpha peak</h2>
   <div class="row">
-    <div class="col" style="flex:1.3"><svg id="psd" viewBox="0 0 700 420" style="width:100%"></svg></div>
-    <div class="col" style="justify-content:center">
-      <p>IAF = strongest <code>specparam</code> peak in 7–14 Hz, read from the alert baseline of a first pass.</p>
-      <p>α = IAF ± 2 Hz, θ = the 4 Hz below, β = α's top to 30 Hz. No peak → 4–8 / 8–13 / 13–30 Hz.</p>
-      <div class="big">index = log((θ+α) / β)</div>
-      <p class="note">sub-03: IAF 10.01 Hz. Real sub-31 (ds004120): 11.17 Hz, so α = 9.2–13.2 Hz.</p>
+    <div class="col" style="flex:1.05"><svg id="psd" viewBox="0 0 700 420" style="width:100%"></svg></div>
+    <div class="col">
+<pre class="sm"><span class="f">def</span> band_power(freqs, psd, band):
+    mask = (freqs &gt;= band[0]) &amp; (freqs &lt; band[1])
+    <span class="f">return</span> trapezoid(psd[:, mask], freqs[mask], axis=-1)
+
+<span class="f">def</span> individual_bands(iaf, cfg):
+    a, w = cfg.alpha_half_width, cfg.theta_width  <span class="c"># 2, 4 Hz</span>
+    <span class="f">return</span> {<span class="s">"theta"</span>: (iaf - a - w, iaf - a),
+            <span class="s">"alpha"</span>: (iaf - a, iaf + a),
+            <span class="s">"beta"</span>:  (iaf + a, cfg.bands[<span class="s">"beta"</span>][1])}
+
+<span class="f">def</span> fatigue_index(bp):
+    <span class="f">return</span> (bp[<span class="s">"theta"</span>] + bp[<span class="s">"alpha"</span>]) / bp[<span class="s">"beta"</span>]</pre>
+      <p style="font-size:19px">IAF = strongest <code>specparam</code> peak in 7–14 Hz, read from the alert baseline. sub-03: 10.01 Hz. Real sub-31: 11.17 Hz → α 9.2–13.2 Hz.</p>
     </div>
   </div>
 </section>
 
-<section class="slide" data-step="4" data-notes="Step 4. Fatigue changes slowly, so instead of judging each window, PELT change-point detection from the ruptures package splits the index into stationary segments of at least 60 s. Dotted lines are change points, horizontal bars the segment medians. Everything after this works on segments. ~30 s.">
+<section class="slide" data-step="4" data-notes="Step 4. Fatigue changes slowly, so ruptures' PELT splits the log index into stationary segments, at least 60 s each. The penalty scales with a noise estimate from the first differences, made robust with the MAD constant, so it adapts to each recording. Everything after this works per segment. ~25 s.">
   <div class="eyebrow">Step 4 · <span class="fn">s4_segment.detect_change_points</span></div>
   <h2>Split the session into stationary segments</h2>
-  <svg id="seg" viewBox="0 0 1120 340" style="width:100%"></svg>
-  <p style="font-size:20px">PELT change points (<code>ruptures</code>), minimum segment 60 s. sub-03: 15 change points. States are decided per segment, not per window.</p>
+  <div class="row">
+    <div class="col" style="flex:1.25"><svg id="seg" viewBox="0 0 760 400" style="width:100%"></svg></div>
+    <div class="col">
+<pre class="sm"><span class="c"># robust noise level from first differences</span>
+d = np.abs(np.diff(x))
+sigma = MAD_TO_SD * np.median(d) / np.sqrt(2)
+min_size = int(cfg.min_segment_s / cfg.step_s)  <span class="c"># 12</span>
+
+algo = rpt.Pelt(model=<span class="s">"l2"</span>, min_size=min_size)
+algo.fit(x.reshape(-1, 1))
+pen = cfg.penalty_scale * np.log(len(x)) * sigma**2
+bkps = algo.predict(pen=pen)</pre>
+      <p style="font-size:19px">Minimum segment 60 s. sub-03: 15 change points. States are decided per segment, not per window.</p>
+    </div>
+  </div>
 </section>
 
-<section class="slide" data-step="5" data-notes="Step 5, the baseline. Take segments from lowest index up until they cover 20 percent of the session. Median and MAD of those windows, then a robust z for every window. Whole segments, not the lowest 20 percent of windows: the bottom tail of one distribution has a squeezed MAD, which blew up z and flagged fatigue in sessions that had none. ~40 s.">
+<section class="slide" data-step="5" data-notes="Step 5. Sort segments by their median index with argsort, take them from the lowest until they cover 20 percent of the session. Median and MAD from scipy, robust z for every window. Whole segments, not the lowest 20 percent of windows: that tail has a squeezed MAD, which blew up z and flagged fatigue in sessions with none. ~30 s.">
   <div class="eyebrow">Step 5 · <span class="fn">s5_baseline.select_alert_segments / robust_baseline / personalized_z</span></div>
   <h2>The alert baseline: lowest segments covering ≥ 20 %</h2>
   <div class="row">
-    <div class="col" style="flex:1.5"><svg id="base" viewBox="0 0 760 380" style="width:100%"></svg></div>
-    <div class="col" style="justify-content:center">
-      <div class="big" style="font-size:18px">z = (index − median) / (1.4826 · MAD)</div>
-      <p style="font-size:20px">sub-03: 315 baseline windows, median 0.167, MAD 0.022.</p>
-      <div class="why"><div class="eyebrow">Why whole segments</div>
-        <p>The lowest 20 % of windows is the truncated tail of one distribution. Its MAD is too small, z inflates, and fatigue-free sessions got flagged.</p></div>
+    <div class="col" style="flex:1.2"><svg id="base" viewBox="0 0 760 380" style="width:100%"></svg></div>
+    <div class="col">
+<pre class="sm">medians = np.array([np.median(x[segment == s])
+                    <span class="f">for</span> s <span class="f">in</span> seg_ids])
+target = cfg.baseline_percentile / 100 * len(x)
+<span class="f">for</span> s <span class="f">in</span> seg_ids[np.argsort(medians)]:
+    chosen.append(s)
+    covered += (segment == s).sum()
+    <span class="f">if</span> covered &gt;= target: <span class="f">break</span>
+
+med = np.median(x[is_baseline])
+mad = median_abs_deviation(x[is_baseline])
+z = (x - med) / (1.4826 * mad)</pre>
+      <p class="note">sub-03: 315 baseline windows, median 0.167, MAD 0.022. The lowest 20 % of windows alone has a truncated MAD, which inflated z in fatigue-free sessions.</p>
     </div>
   </div>
 </section>
 
-<section class="slide" data-step="6" data-notes="Step 6. A segment is elevated if its median z is above 2. Elevated segments before the first alert one are warmup, so a groggy start isn't counted as fatigue. Any later elevated segment is fatigued, so a recovery gives separate episodes. sub-03 has both: warmup found ending at 377 s, true 360, and fatigue from 1952 s, true 1920. ~40 s.">
+<section class="slide" data-step="6" data-notes="Step 6. A dict comprehension marks each segment elevated if its median z is above 2. next() with a default finds the first alert segment. Elevated before it is warmup, after it fatigued, so a recovery gives separate episodes. sub-03: warmup found ending at 377 s, true 360, fatigue from 1952 s, true 1920. ~30 s.">
   <div class="eyebrow">Step 6 · <span class="fn">s6_classify.classify_segments / fatigue_episodes</span></div>
   <h2>Alert, warmup or fatigued, per segment</h2>
-  <svg id="cls" viewBox="0 0 1120 400" style="width:100%"></svg>
-  <p style="font-size:20px">Segment median z &gt; 2 = elevated. Before the first alert segment → <b class="w">warmup</b>, after → <b class="f">fatigued</b>, so recoveries give separate episodes.</p>
+  <div class="row">
+    <div class="col" style="flex:1.25"><svg id="cls" viewBox="0 0 760 420" style="width:100%"></svg></div>
+    <div class="col">
+<pre class="sm">thr = cfg.z_threshold                    <span class="c"># 2.0</span>
+elevated = {s: np.median(z[segment == s]) &gt; thr
+            <span class="f">for</span> s <span class="f">in</span> ids}
+first_alert = next(
+    (s <span class="f">for</span> s <span class="f">in</span> ids <span class="f">if not</span> elevated[s]), ids[-1] + 1)
+<span class="f">for</span> s <span class="f">in</span> ids:
+    <span class="f">if</span> elevated[s]:
+        state[segment == s] = (WARMUP <span class="f">if</span> s &lt; first_alert
+                               <span class="f">else</span> FATIGUED)</pre>
+      <p style="font-size:19px">Before the first alert segment → <b class="w">warmup</b>, after → <b class="f">fatigued</b>. sub-03: warmup end 377.5 s (true 360), onset 1952.5 s (true 1920).</p>
+    </div>
+  </div>
 </section>
 
-<section class="slide" data-step="7" data-notes="Step 7 is a sanity check with a signal that doesn't use the band powers: the 1/f exponent. Alert cortex has a flatter spectrum, so the exponent should be lower in the baseline than in the rest. One-sided Mann-Whitney, p below 0.05. If it fails the dashboard flags it. It fails as expected when someone never tires. ~30 s.">
+<section class="slide" data-step="7" data-notes="Step 7, a check with a signal that doesn't use the band powers. Alert cortex has a flatter 1/f spectrum, so the exponent should be lower in the baseline. One line of scipy: a one-sided Mann-Whitney. sub-03 passes with p 3.6e-80. It fails as expected when someone never tires, and the dashboard flags it. ~25 s.">
   <div class="eyebrow">Step 7 · <span class="fn">s7_validate.slope_sanity_check</span></div>
   <h2>Check the baseline with an independent signal</h2>
   <div class="row">
-    <div class="col" style="flex:1.5"><svg id="slope" viewBox="0 0 760 380" style="width:100%"></svg></div>
-    <div class="col" style="justify-content:center">
-      <p>Aperiodic exponent χ (PSD ∝ 1/f<sup>χ</sup>) is lower, flatter, when more aroused.</p>
-      <p>Baseline χ should be below the rest: one-sided Mann-Whitney, p &lt; 0.05.</p>
-      <p style="font-size:20px">sub-03: 1.37 vs 1.78, p = 3.6e-80, <b class="w">passed</b>.</p>
+    <div class="col" style="flex:1.25"><svg id="slope" viewBox="0 0 760 380" style="width:100%"></svg></div>
+    <div class="col">
+<pre class="sm"><span class="c"># lower exponent (flatter 1/f) = more aroused</span>
+p = mannwhitneyu(exponent[is_baseline],
+                 exponent[~is_baseline],
+                 alternative=<span class="s">"less"</span>).pvalue
+passed = p &lt; cfg.slope_alpha     <span class="c"># 0.05</span></pre>
+      <p style="font-size:19px">sub-03: χ 1.37 in the baseline vs 1.78 in the rest, p = 3.6e-80, <b class="w">passed</b>.</p>
       <p class="note">Fails, as expected, when someone never tires (sub-05 ses-02, p = 0.39). The dashboard flags it.</p>
     </div>
   </div>
 </section>
 
-<section class="slide" data-notes="Evaluation on 8 simulated recordings with known ground truth: clean, null, warmup, two episodes with recovery, 500 Hz, bad channels and artifacts. Episode count right in all 8, no false episodes in the null sessions, 98.6 percent window agreement. Onsets on average 36 s off, mostly late. ~40 s.">
+<section class="slide" data-notes="What comes out in Python. Each recording is a dataclass with the trajectory DataFrame, the profile dict and MNE Annotations. Results is a container with len, iteration, indexing and an HTML repr for Jupyter. A recording that fails is caught and kept with its error, so one bad file doesn't stop a cohort. And the annotations go straight into MNE: reject tired trials, or add fatigue as epoch metadata. ~30 s.">
+  <div class="eyebrow">Results API · main.py, export/mne.py</div>
+  <h2>Plain pandas and MNE objects out</h2>
+  <div class="row">
+    <div class="col">
+<pre class="sm">@dataclass
+<span class="f">class</span> RecordingResult:
+    id: str
+    trajectory: pd.DataFrame | <span class="f">None</span> = <span class="f">None</span>
+    profile: dict | <span class="f">None</span> = <span class="f">None</span>
+    annotations: mne.Annotations | <span class="f">None</span> = <span class="f">None</span>
+    error: str | <span class="f">None</span> = <span class="f">None</span>
+
+<span class="c"># __len__, __iter__, __getitem__, _repr_html_</span>
+<span class="f">class</span> Results:
+    summary       <span class="c"># DataFrame, one row per recording</span>
+    trajectories  <span class="c"># long format, every window</span>
+    failed        <span class="c"># caught errors, run continues</span></pre>
+    </div>
+    <div class="col">
+<pre class="sm">rec = results[<span class="s">"sub-03_task-sart"</span>]
+raw.set_annotations(raw.annotations
+                    + rec.annotations)
+epochs = mne.Epochs(raw, events,
+                    reject_by_annotation=<span class="f">True</span>)
+<span class="c"># BAD_fatigue / BAD_warmup trials dropped</span>
+
+epochs = rec.add_metadata(epochs, raw)
+<span class="c"># fatigue_z, fatigue_state, is_fatigued</span></pre>
+      <p class="note"><code>save()</code> writes BIDS derivatives (TSV, JSON, mne.Report HTML). <code>dashboard()</code> embeds everything as JSON in one HTML file; the EEG trace is int16 + base64 to keep it small.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-notes="Testing. There are no labels in real data, so we simulate: NumPy default_rng with a seed, 1/f noise made in the frequency domain, theta, alpha and beta sinusoids scaled by a drowsiness curve we control. That's the ground truth. pytest: one test file per step, a session-scoped fixture that writes a simulated BIDS dataset once, parametrize over seeds, and property tests like scale invariance. One test even runs the dashboard's JavaScript in Node and checks it agrees with Python. ~35 s.">
+  <div class="eyebrow">Testing · simulate.py, tests/</div>
+  <h2>Simulate known fatigue, then test against it</h2>
+  <div class="row">
+    <div class="col">
+<pre class="sm"><span class="c"># simulate.py: 1/f noise built in the frequency domain</span>
+rng = np.random.default_rng(seed)
+amp = freqs ** (-exponent / 2)
+x = np.fft.irfft(amp * np.exp(2j*np.pi*rng.random(len(freqs))), n)
+<span class="c"># + θ, α, β sinusoids scaled by drowsiness d(t) ∈ [0, 1]</span></pre>
+<pre class="sm">@pytest.mark.parametrize(<span class="s">"seed"</span>, [1, 2, 3])
+<span class="f">def</span> test_detects_onset(seed):
+    raw = simulate_session(onset_min=30, seed=seed)
+    _, profile, _ = estimate_personal_fatigue(raw)
+    <span class="f">assert</span> abs(profile[<span class="s">"fatigue_onset_s"</span>] - 1800) &lt; 90
+
+<span class="f">def</span> test_scale_invariant(late_fatigue):  <span class="c"># ×0.3 µV → same z</span></pre>
+    </div>
+    <div class="col" style="flex:.6;gap:22px;justify-content:center">
+      <div class="stat" style="flex-direction:column;gap:20px">
+        <div><span class="v">50</span><span class="l">pytest tests, one file per step</span></div>
+        <div><span class="v">8</span><span class="l">simulated BIDS recordings with ground truth</span></div>
+        <div><span class="v">&gt;98 %</span><span class="l">dashboard JS agrees with Python (run in Node from pytest)</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-notes="Evaluation on 8 simulated recordings with known ground truth: clean, null, warmup, two episodes with recovery, 500 Hz, bad channels and artifacts. Episode count right in all 8, no false episodes in the null sessions, 98.6 percent window agreement. Onsets on average 36 s off, mostly late. The sensitivity script shows that comes from the 60 s minimum segment: 30 s brings it to 13 s. z threshold changes nothing because the simulated effect is huge. ~35 s.">
   <div class="eyebrow">Evaluation · simulated BIDS dataset with ground truth</div>
   <h2>Right episode count in 8 of 8; onsets about 36 s late</h2>
   <div class="row">
@@ -252,22 +455,8 @@ td.bad{color:var(--orange)}
         <div><span class="v">8/8</span><span class="l">episode counts correct</span></div>
         <div><span class="v">98.6 %</span><span class="l">mean window agreement</span></div>
         <div><span class="v">35.8 s</span><span class="l">mean |onset error|, max 67.5 s</span></div>
+        <div><span class="v">13.3 s</span><span class="l">with 30 s minimum segments (<code>evaluation/sensitivity.py</code>)</span></div>
       </div>
-    </div>
-  </div>
-</section>
-
-<section class="slide" data-notes="Sensitivity, one parameter at a time. z threshold and baseline percentile change nothing, because the simulated effect is huge, z of 10 to 100. That's a limit of the simulation. The onset error comes from time resolution: 30 s minimum segments bring it to 13 s. ~35 s.">
-  <div class="eyebrow">Sensitivity · one parameter at a time</div>
-  <h2>Onset error comes from time resolution, not the threshold</h2>
-  <div class="row">
-    <div class="col" style="flex:1.3"><svg id="sens" viewBox="0 0 700 430" style="width:100%"></svg></div>
-    <div class="col" style="justify-content:center">
-      <ul>
-        <li><code>z_threshold</code> 1.5–3 and <code>baseline_percentile</code> 10–30 % change nothing: simulated fatigue sits at z ≈ 10–100.</li>
-        <li>Minimum segment 30 s → 13.3 s mean error; 120 s → 40.8 s.</li>
-        <li>Episode counts and null sessions stay correct at every setting.</li>
-      </ul>
     </div>
   </div>
 </section>
@@ -393,17 +582,17 @@ document.querySelectorAll(".slide[data-step]").forEach(sl => {
 // step 2: peak-to-peak sub-06
 (() => {
   const s = document.getElementById("ptp"), r = D["sub-06"];
-  const X = scale(0, 2400, 70, 1100), Y = scale(0, 300, 250, 30);
-  yaxis(s, Y, 70, 1100, [[0, "0"], [100, "100"], [150, "150"], [200, "200"], [300, "300"]]);
-  el(s, "text", {x: 70, y: 16, class: "ttl"}, "sub-06: peak-to-peak per 10 s window, max over ROI channels (µV)");
-  el(s, "line", {x1: 70, x2: 1100, y1: Y(150), y2: Y(150), stroke: css("orange"), "stroke-dasharray": "5 4", "stroke-width": 1.4});
+  const X = scale(0, 2400, 50, 630), Y = scale(0, 300, 340, 50);
+  yaxis(s, Y, 50, 630, [[0, "0"], [100, "100"], [150, "150"], [200, "200"], [300, "300"]]);
+  el(s, "text", {x: 50, y: 16, class: "ttl"}, "sub-06: peak-to-peak per window, max over ROI (µV)");
+  el(s, "line", {x1: 50, x2: 630, y1: Y(150), y2: Y(150), stroke: css("orange"), "stroke-dasharray": "5 4", "stroke-width": 1.4});
   r.t.forEach((t, i) => {
     const p = r.p[i];
-    if (p < 0) el(s, "rect", {x: X(t) - 1.5, y: 30, width: 3, height: 220, fill: css("muted"), opacity: .35});
+    if (p < 0) el(s, "rect", {x: X(t) - 1.5, y: 50, width: 3, height: 290, fill: css("muted"), opacity: .35});
     else el(s, "circle", {cx: X(t), cy: Y(Math.min(p, 298)), r: 2.4, fill: p > 150 ? css("orange") : css("blue")});
   });
-  xmin(s, X, 272, MIN);
-  legend(s, 640, 16, [["valid", css("blue")], ["> 150 µV", css("orange")], ["BAD_movement", css("muted")]]);
+  xmin(s, X, 362, MIN);
+  legend(s, 50, 392, [["valid", css("blue")], ["> 150 µV", css("orange")], ["BAD_movement", css("muted")]]);
 })();
 
 // step 3: PSD
@@ -430,9 +619,9 @@ document.querySelectorAll(".slide[data-step]").forEach(sl => {
 // step 4: segments
 (() => {
   const s = document.getElementById("seg"), r = S3;
-  const X = scale(0, 2700, 70, 1100), Y = scale(-0.1, 4.4, 300, 30);
-  yaxis(s, Y, 70, 1100, [[0, "0"], [1, "1"], [2, "2"], [3, "3"], [4, "4"]]);
-  el(s, "text", {x: 70, y: 16, class: "ttl"}, "sub-03: log((θ+α)/β) per window, change points (dotted) and segment medians");
+  const X = scale(0, 2700, 40, 750), Y = scale(-0.1, 4.4, 360, 40);
+  yaxis(s, Y, 40, 750, [[0, "0"], [1, "1"], [2, "2"], [3, "3"], [4, "4"]]);
+  el(s, "text", {x: 70, y: 16, class: "ttl"}, "sub-03: log index, change points (dotted), segment medians");
   el(s, "path", {d: path(r.t.map((t, i) => [X(t), Y(r.li[i])])), fill: "none", stroke: css("muted"), "stroke-width": 1.2, opacity: .7});
   const m = segMed(r.li, r.seg);
   let a = 0;
@@ -440,11 +629,11 @@ document.querySelectorAll(".slide[data-step]").forEach(sl => {
     if (i === r.t.length || r.seg[i] !== r.seg[a]) {
       const x0 = X(r.t[a] - 2.5 * 2), x1 = X(r.t[i - 1] + 5);
       el(s, "line", {x1: x0, x2: x1, y1: Y(m[r.seg[a]]), y2: Y(m[r.seg[a]]), stroke: css("blue"), "stroke-width": 4, "stroke-linecap": "butt"});
-      if (i < r.t.length) el(s, "line", {x1: X((r.t[i - 1] + r.t[i]) / 2), x2: X((r.t[i - 1] + r.t[i]) / 2), y1: 30, y2: 300, stroke: css("ink"), "stroke-dasharray": "2 3", opacity: .55});
+      if (i < r.t.length) el(s, "line", {x1: X((r.t[i - 1] + r.t[i]) / 2), x2: X((r.t[i - 1] + r.t[i]) / 2), y1: 40, y2: 360, stroke: css("ink"), "stroke-dasharray": "2 3", opacity: .55});
       a = i;
     }
   }
-  xmin(s, X, 322, MIN);
+  xmin(s, X, 384, MIN);
 })();
 
 // step 5: baseline + z
@@ -466,23 +655,22 @@ document.querySelectorAll(".slide[data-step]").forEach(sl => {
 // step 6: classify
 (() => {
   const s = document.getElementById("cls"), r = S3;
-  const X = scale(0, 2700, 70, 1100), Y = scale(-0.6, symlog(160), 250, 30);
+  const X = scale(0, 2700, 60, 750), Y = scale(-0.6, symlog(160), 250, 30);
   truth(s, X, 1920, 2700, 250, 30);
-  yaxis(s, Y, 70, 1100, [[0, "0"], [symlog(2), "2"], [symlog(10), "10"], [symlog(100), "100"]]);
-  el(s, "text", {x: 70, y: 16, class: "ttl"}, "sub-03: median z per segment (log scale) · dashed = threshold 2 · shading = true fatigue");
-  el(s, "line", {x1: 70, x2: 1100, y1: Y(symlog(2)), y2: Y(symlog(2)), stroke: css("orange"), "stroke-dasharray": "5 4", "stroke-width": 1.4});
+  yaxis(s, Y, 60, 750, [[0, "0"], [symlog(2), "2"], [symlog(10), "10"], [symlog(100), "100"]]);
+  el(s, "text", {x: 60, y: 16, class: "ttl"}, "median z per segment (log) · dashed = 2 · shading = true fatigue");
+  el(s, "line", {x1: 60, x2: 750, y1: Y(symlog(2)), y2: Y(symlog(2)), stroke: css("orange"), "stroke-dasharray": "5 4", "stroke-width": 1.4});
   const m = segMed(r.zr, r.seg); let a = 0;
   for (let i = 1; i <= r.t.length; i++) if (i === r.t.length || r.seg[i] !== r.seg[a]) {
     el(s, "line", {x1: X(r.t[a] - 5), x2: X(r.t[i - 1] + 5), y1: Y(symlog(m[r.seg[a]])), y2: Y(symlog(m[r.seg[a]])), stroke: STATE[r.s[a]], "stroke-width": 5});
     a = i;
   }
-  el(s, "text", {x: 62, y: 300, "text-anchor": "end"}, "found");
-  el(s, "text", {x: 62, y: 336, "text-anchor": "end"}, "truth");
+  el(s, "text", {x: 52, y: 300, "text-anchor": "end"}, "found");
+  el(s, "text", {x: 52, y: 336, "text-anchor": "end"}, "truth");
   r.t.forEach((t, i) => el(s, "rect", {x: X(t - 5), y: 285, width: X(10) - X(0) + .6, height: 22, fill: STATE[r.s[i]]}));
   [[0, 360, 1], [360, 1920, 0], [1920, 2700, 2]].forEach(([a, b, k]) => el(s, "rect", {x: X(a), y: 321, width: X(b) - X(a), height: 22, fill: STATE[k]}));
   xmin(s, X, 366, MIN);
-  legend(s, 70, 394, [["alert", STATE[0]], ["warmup", STATE[1]], ["fatigued", STATE[2]]]);
-  el(s, "text", {x: 1100, y: 394, "text-anchor": "end"}, "warmup end 377.5 s (true 360) · onset 1952.5 s (true 1920)");
+  legend(s, 60, 400, [["alert", STATE[0]], ["warmup", STATE[1]], ["fatigued", STATE[2]]]);
 })();
 
 // step 7: slope
@@ -523,7 +711,7 @@ document.querySelectorAll(".slide[data-step]").forEach(sl => {
 
 // sensitivity
 (() => {
-  const s = document.getElementById("sens");
+  const s = document.getElementById("sens"); if (!s) return;
   const groups = [
     ["min_segment_s", [["30 s", 13.3], ["60 s", 35.8, 1], ["120 s", 40.8]]],
     ["window_s", [["5 s", 18.3], ["10 s", 35.8, 1], ["20 s", 28.3]]],

@@ -2,6 +2,12 @@ import numpy as np
 from scipy.stats import mannwhitneyu
 
 
+def independent_windows(n, cfg):
+    # Mann-Whitney needs independent samples; overlapping windows share data, so only every stride-th one is tested.
+    stride = max(1, int(np.ceil(cfg.window_s / cfg.step_s)))
+    return np.arange(n) % stride == 0
+
+
 def slope_sanity_check(exponent, is_baseline, cfg):
     base = exponent[is_baseline]
     rest = exponent[~is_baseline]

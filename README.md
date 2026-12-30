@@ -38,12 +38,13 @@ Organized as a pipe-and-filter project: the folders follow the pipeline's order,
 ```
 configs/example.yaml        template run profile: input, output, filters, parameter overrides
 data/                       not tracked in git
-├── 01_raw/sim/             simulated BIDS dataset (+ sim_ground_truth.tsv), made by scripts/make_sim_dataset.py
+├── 01_raw/sim/             simulated BIDS dataset (+ sim_ground_truth.tsv), made by evaluation/make_sim_dataset.py
 └── 03_primary/sim/         outputs of a run
-scripts/
+evaluation/
 ├── make_sim_dataset.py     regenerates data/01_raw/sim
 ├── evaluate_sim.py         scores a run on data/01_raw/sim against sim_ground_truth.tsv
 ├── sensitivity.py          one parameter at a time → scores vs ground truth
+├── robustness.py           smaller fatigue effects, false positives over 30 null seeds
 └── results.txt             each command followed by its output
 src/fateeg/
 ├── main.py                 orchestrator: run, analyze, run_experiment, Results
@@ -51,7 +52,7 @@ src/fateeg/
 ├── config.py               FatigueConfig, filled from defaults.yaml; load_profile
 ├── defaults.yaml           every algorithm parameter and its default
 ├── bids.py                 find and read BIDS recordings
-├── simulate.py             synthetic EEG with known fatigue ground truth (tests + scripts)
+├── simulate.py             synthetic EEG with known fatigue ground truth (tests + evaluation)
 ├── pipeline/runner.py      run_pipeline: steps 1–7 in order, one recording
 ├── steps/
 │   ├── s1_input_check.py   read-only input checks (filter, reference, EOG, ROI) → ROI channels + warnings
@@ -129,7 +130,7 @@ Each recording adds about 0.8 MB per 50 minutes (a 100 Hz single-channel trace f
 5. **Segments.** PELT change points (`ruptures`) split the session into stationary stretches.
 6. **Baseline.** The lowest-index segments covering ≥ 20 % of the session; median + MAD. Whole segments rather than the lowest-ranked windows: the bottom tail of one noisy distribution has a truncated MAD, which inflates z and flags fatigue-free sessions.
 7. **States.** Robust z against the baseline. Elevated segments before the first alert one → `warmup`; any later elevated segment → `fatigued`, so recoveries produce separate episodes.
-8. **1/f check.** The aperiodic exponent should be lower (flatter, more aroused) in the baseline than in the rest of the session (one-sided Mann-Whitney, p < 0.05). A failed check is flagged in the dashboard: expected when someone never tires, worth a look otherwise.
+8. **1/f check.** The aperiodic exponent should be lower (flatter, more aroused) in the baseline than in the rest of the session (one-sided Mann-Whitney, p < 0.05). Only non-overlapping windows enter the test (every 2nd at 10 s / 5 s), because overlapping windows share data and would make the p-value too small. A failed check is flagged in the dashboard: expected when someone never tires, worth a look otherwise.
 
 ## Units
 
@@ -155,8 +156,10 @@ Each recording adds about 0.8 MB per 50 minutes (a 100 Hz single-channel trace f
 ## Limitations
 
 - Only tested on simulated EEG (`fateeg/simulate.py`, `data/01_raw/sim`). The simulator is built on the same assumptions as the method, so good scores there show the code does what it was designed to do, not that it measures fatigue in real people. There is no validation against behaviour (reaction times, lapses) or real recordings.
-- The simulated fatigue effect is large (fatigued segments sit at z ≈ 10–100), so `z_threshold` and `baseline_percentile` have no effect on the simulated scores (`scripts/results.txt`). How they behave on borderline real data is unknown.
-- Onsets come out about 36 s off on average (max 68 s, sub-06), late in 6 of 7 recordings (`scripts/evaluate_sim.py`). A likely cause is the 60 s minimum segment: 30 s gives 13 s mean error, 120 s gives 41 s (`scripts/sensitivity.py`). Change points also sit on the 5 s window grid.
+- The simulated fatigue effect is large (fatigued segments sit at z ≈ 10–100), so `z_threshold` and `baseline_percentile` barely change the simulated scores (`evaluation/results.txt`). `evaluation/robustness.py` scales the effect down: down to 10 % of it, every episode is still found (κ ≥ 0.92); at 5 %, sensitivity drops to 68 % and at 2 % 2 of 8 episode counts are wrong. How the thresholds behave on borderline real data is unknown.
+- The true onset is taken as the moment the simulated drowsiness reaches 10 % of its full effect (`ONSET_LEVEL` in `evaluation/evaluate_sim.py`), because the very start of a ramp is invisible to any detector. Against it, onsets come out about 62 s *early* on average (max 118 s, sub-07). The segment containing the ramp is split ahead of the 10 % point. Against the start of the ramp they are 36 s off. The 60 s minimum segment and the 5 s window grid limit how precisely an onset can be placed.
+- Window scores (sensitivity 99 %, specificity 97 %, Cohen's κ 0.94) leave out rejected windows, which only inherit a neighbour's state.
+- Over 30 null recordings (never tire), 0 had a false fatigue episode (95 % CI 0–12 %).
 - Someone tired for the whole session has no alert baseline, so their fatigue is invisible: everything is scored against their own most alert stretch. Results are relative to each person and can't be compared between people as absolute levels.
 - The 1/f check fails, as expected, for sessions with no fatigue (sub-05 ses-02), so a failed check alone doesn't mean the baseline is wrong.
 - The dashboard recomputes states with a JavaScript port of steps 4–7, checked to agree with Python on > 98 % of windows (not 100 %). IAF and bands are not recomputed in the browser.
@@ -213,4 +216,4 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest -q
 ```
 
-Each pipeline step has its own test file (`tests/test_s1_input_check.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fateeg/simulate.py`, sanity-checked in `test_simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python scripts/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. After `fateeg data/01_raw/sim`, `python scripts/evaluate_sim.py` prints onset error, episode counts and per-window agreement against `sim_ground_truth.tsv`; `python scripts/sensitivity.py [--param ...]` repeats that while changing one parameter at a time (about 2.5 min for all). `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).
+Each pipeline step has its own test file (`tests/test_s1_input_check.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fateeg/simulate.py`, sanity-checked in `test_simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python evaluation/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. After `fateeg data/01_raw/sim`, `python evaluation/evaluate_sim.py` prints onset error, episode counts, per-window sensitivity, specificity and κ against `sim_ground_truth.tsv`; `python evaluation/sensitivity.py [--param ...]` repeats that while changing one parameter at a time (about 2.5 min for all); `python evaluation/robustness.py` scales the fatigue effect down and counts false positives over 30 null seeds (about 3 min). `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).

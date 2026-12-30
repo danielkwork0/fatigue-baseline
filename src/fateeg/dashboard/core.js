@@ -134,8 +134,11 @@ function analyzeSubject(subj, cfg) {
   });
   if (epStart !== null) episodes.push([epStart, subj.duration]);
   const warmupT = subj.t.filter((_, i) => state[i] === "warmup");
-  const baseExp = idx.filter(i => isBaseline[i]).map(i => subj.exponent[i]);
-  const restExp = idx.filter(i => !isBaseline[i]).map(i => subj.exponent[i]);
+  // Only non-overlapping windows enter the 1/f test, as in Python (s7_validate.independent_windows).
+  const stride = Math.max(1, Math.ceil(cfg.windowS / cfg.stepS));
+  const tested = idx.filter(i => i % stride === 0);
+  const baseExp = tested.filter(i => isBaseline[i]).map(i => subj.exponent[i]);
+  const restExp = tested.filter(i => !isBaseline[i]).map(i => subj.exponent[i]);
   const slopeP = restExp.length && baseExp.length ? mannWhitneyLess(baseExp, restExp) : NaN;
 
   return {
