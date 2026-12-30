@@ -28,7 +28,11 @@ configs/default.yaml        run profile: input, output, filters, parameter overr
 data/                       not tracked in git
 ├── 01_raw/sim/             simulated BIDS dataset (+ sim_ground_truth.tsv)
 └── 03_primary/sim/         outputs of a run
-scripts/make_sim_dataset.py regenerates data/01_raw/sim
+scripts/
+├── make_sim_dataset.py     regenerates data/01_raw/sim
+├── evaluate_sim.py         scores a run on data/01_raw/sim against sim_ground_truth.tsv
+├── sensitivity.py          one parameter at a time → scores vs ground truth
+└── results.txt             each command followed by its output
 src/fatigue_baseline/
 ├── main.py                 orchestrator: run, analyze, run_experiment, Results
 ├── cli.py                  shell entry point → main.run_experiment
@@ -159,4 +163,4 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest -q
 ```
 
-Each pipeline step has its own test file (`tests/test_s1_preprocess.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fatigue_baseline/simulate.py`, sanity-checked in `test_simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python scripts/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).
+Each pipeline step has its own test file (`tests/test_s1_preprocess.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fatigue_baseline/simulate.py`, sanity-checked in `test_simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python scripts/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. After `fatigue-baseline`, `python scripts/evaluate_sim.py` prints onset error, episode counts and per-window agreement against `sim_ground_truth.tsv`; `python scripts/sensitivity.py [--param ...]` repeats that while changing one parameter at a time (about 2.5 min for all). `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).
