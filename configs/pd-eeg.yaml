@@ -1,0 +1,6 @@
+input: ../Project/dataset
+output: data/03_primary/pd-eeg
+subjects: null
+sessions: null
+tasks: null
+params: {}

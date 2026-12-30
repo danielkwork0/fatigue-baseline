@@ -25,6 +25,7 @@ Organized as a pipe-and-filter project: the folders follow the pipeline's order,
 
 ```
 configs/default.yaml        run profile: input, output, filters, parameter overrides
+configs/pd-eeg.yaml         same, for the real PD-EEG dataset in ../Project/dataset
 data/                       not tracked in git
 ├── 01_raw/sim/             simulated BIDS dataset (+ sim_ground_truth.tsv)
 └── 03_primary/sim/         outputs of a run
