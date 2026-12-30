@@ -1,7 +1,7 @@
 import numpy as np
 
-from fatigue_baseline import FatigueConfig
-from fatigue_baseline.steps.s7_validate import slope_sanity_check
+from fateeg import FatigueConfig
+from fateeg.steps.s7_validate import slope_sanity_check
 
 
 def test_flatter_baseline_passes():

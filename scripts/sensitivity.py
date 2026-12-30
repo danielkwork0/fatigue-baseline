@@ -4,10 +4,10 @@ from dataclasses import replace
 
 import pandas as pd
 
-import fatigue_baseline as fb
+import fateeg as fb
 from evaluate_sim import evaluate, load_ground_truth, recording_id
 from make_sim_dataset import BIDS_ROOT
-from fatigue_baseline import bids
+from fateeg import bids
 
 # One parameter changed at a time; everything else stays at the defaults.
 VARIATIONS = {

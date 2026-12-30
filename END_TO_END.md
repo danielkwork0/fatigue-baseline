@@ -1,6 +1,6 @@
 # fatigue-baseline — end-to-end process
 
-What happens, in order, from `fatigue-baseline <bids_root>` (or `fb.run_experiment("configs/my-study.yaml")`) to the dashboard in the browser. File references are `file:line` in `src/fatigue_baseline/`; the layout is described under *Project layout* in the README.
+What happens, in order, from `fateeg <bids_root>` (or `fb.run_experiment("configs/my-study.yaml")`) to the dashboard in the browser. File references are `file:line` in `src/fateeg/`; the layout is described under *Project layout* in the README.
 
 ```
 -c profile.yaml (opt.) ─ load_profile ─→ input, output, filters, FatigueConfig (defaults.yaml + params)
@@ -23,7 +23,7 @@ data/01_raw/<dataset> (BIDS), or mne.io.Raw objects
 
 ## 0. Entry points
 
-- **Shell:** console script `fatigue-baseline` → `cli:main` (`cli.py:27`), also `python -m fatigue_baseline`. Builds a run profile (step 1) and hands it to `main.run_experiment`.
+- **Shell:** console script `fateeg` → `cli:main` (`cli.py:27`), also `python -m fateeg`. Builds a run profile (step 1) and hands it to `main.run_experiment`.
 - **Python, from a profile:** `fb.run_experiment(path_or_profile)` (`main.py:159`) = `run` → `save` → `dashboard`; returns `(results, out_dir, dashboard_path)`, with `dashboard_path = None` when every recording failed.
 - **Python, direct:** `fb.run(source, subjects=, sessions=, tasks=, config=, verbose=)` (`main.py:138`) → `Results`. `fb.analyze(raw)` (`main.py:113`) processes one recording; `fb.estimate_personal_fatigue(raw)` (`main.py:107`) is the bare pipeline plus annotations.
 
@@ -31,7 +31,7 @@ data/01_raw/<dataset> (BIDS), or mne.io.Raw objects
 
 Three layers, later wins:
 
-1. **`src/fatigue_baseline/defaults.yaml`**: every algorithm parameter. It's read once at import and becomes the `FatigueConfig` dataclass defaults. Lists become tuples.
+1. **`src/fateeg/defaults.yaml`**: every algorithm parameter. It's read once at import and becomes the `FatigueConfig` dataclass defaults. Lists become tuples.
 2. **Run profile** (`-c file`, optional; template in `configs/example.yaml`): `input`, `output`, `subjects`, `sessions`, `tasks`, and a `params:` block of overrides. `load_profile` (`config.py:56`) turns `params` into a `FatigueConfig`.
 3. **CLI flags**: `cli._profile` (`cli.py:9`). A positional BIDS root replaces `input`, `-o` replaces `output`, `--subject/--session/--task` replace the filters, and the flags below replace params. There is no default dataset: if neither the positional folder nor the profile sets `input`, the CLI exits with a usage error (code 2).
 
@@ -199,7 +199,7 @@ Cohort (`Results`):
 Output folder = the argument (`output` in the profile, `-o` on the CLI), or `data/03_primary/<BIDS folder name>` relative to the working directory for BIDS sources. Raises `ValueError` when the source wasn't a BIDS folder and no path is given.
 
 1. `dataset_description.json` (BIDS derivative, with package version).
-2. `config.yaml`: a complete run profile with input, output, filters and every resolved parameter, so `fatigue-baseline -c <out>/config.yaml` reproduces the run.
+2. `config.yaml`: a complete run profile with input, output, filters and every resolved parameter, so `fateeg -c <out>/config.yaml` reproduces the run.
 3. Per successful recording, `files._write_recording` (`export/files.py:45`), in `<out>/sub-XX/` (or `<out>/` when there's no subject):
 
 | File | Content |
@@ -231,7 +231,7 @@ Default path `<derivatives>/dashboard.html`; opens in the browser unless `open_b
 ## 15. Using results in an MNE analysis
 
 ```python
-import fatigue_baseline as fb
+import fateeg as fb
 
 results = fb.run("/data/my-bids")
 rec = results["sub-01_task-sart"]
@@ -244,7 +244,7 @@ epochs = rec.add_metadata(epochs, raw)                        # or keep them wit
 
 ## 16. Verification
 
-- `fatigue_baseline/simulate.py` (also used by `scripts/make_sim_dataset.py`) generates synthetic EEG with known ground truth: drowsiness level drives steeper 1/f, more θ/α, less β; optional warm-up, transient episodes, final ramp, artifacts, custom alpha frequency.
+- `fateeg/simulate.py` (also used by `scripts/make_sim_dataset.py`) generates synthetic EEG with known ground truth: drowsiness level drives steeper 1/f, more θ/α, less β; optional warm-up, transient episodes, final ramp, artifacts, custom alpha frequency.
 - One test file per step, `tests/test_s1_input_check.py` … `test_s7_validate.py`: each step on small, hand-built inputs with known answers (ROI/bads, each input warning, input left unmodified, window grid and annotation drops, band arithmetic, a planted change point, segment-based baseline coverage, warm-up vs. fatigue ordering, 1/f check direction).
 - `tests/test_simulate.py`: sanity checks on the simulator: shape and sampling rate, same seed → same output, µV-scale amplitudes, drowsiness profile, 1/f slope of the coloured noise, drowsy data has a higher (θ+α)/β.
 - `scripts/evaluate_sim.py`: reads a run's derivative files from `data/03_primary/sim` and compares each recording with `data/01_raw/sim_ground_truth.tsv`: true vs found episode count, onset and its error, warm-up end, and % of windows whose fatigued/not-fatigued label matches the truth. Episodes in the truth are the transient spans plus `[onset, end of recording)`.
@@ -261,5 +261,5 @@ epochs = rec.add_metadata(epochs, raw)                        # or keep them wit
 
 ```bash
 .venv/bin/pytest -q
-python scripts/make_sim_dataset.py && fatigue-baseline data/01_raw/sim   # → data/03_primary/sim, opens dashboard.html
+python scripts/make_sim_dataset.py && fateeg data/01_raw/sim   # → data/03_primary/sim, opens dashboard.html
 ```

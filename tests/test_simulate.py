@@ -1,7 +1,7 @@
 import numpy as np
 from scipy.signal import welch
 
-from fatigue_baseline.simulate import CHANNELS, colored_noise, drowsiness, simulate_session
+from fateeg.simulate import CHANNELS, colored_noise, drowsiness, simulate_session
 
 
 def test_shape_and_sampling_rate():

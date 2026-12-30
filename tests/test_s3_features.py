@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from fatigue_baseline import FatigueConfig
-from fatigue_baseline.steps.s3_features import band_power, fatigue_index, individual_bands
+from fateeg import FatigueConfig
+from fateeg.steps.s3_features import band_power, fatigue_index, individual_bands
 
 
 def test_band_power_of_flat_spectrum_is_width():

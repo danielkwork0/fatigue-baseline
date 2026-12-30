@@ -25,7 +25,7 @@ def _profile(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="fatigue-baseline", description="Personal EEG fatigue baseline for a BIDS dataset of already-cleaned EEG (1–40 Hz band-pass, re-referenced, eye artifacts removed). The data is not modified; violations are warned about.")
+    parser = argparse.ArgumentParser(prog="fateeg", description="Personal EEG fatigue baseline for a BIDS dataset of already-cleaned EEG (1–40 Hz band-pass, re-referenced, eye artifacts removed). The data is not modified; violations are warned about.")
     parser.add_argument("bids_root", nargs="?", help="BIDS dataset folder (required unless the -c config sets `input`)")
     parser.add_argument("-c", "--config", help="run profile YAML, see configs/example.yaml")
     parser.add_argument("-o", "--output", help="overrides `output` in the config (default: data/03_primary/<dataset>)")

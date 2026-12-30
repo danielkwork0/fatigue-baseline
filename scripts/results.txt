@@ -1,4 +1,4 @@
-$ fatigue-baseline data/01_raw/sim --no-open --no-report
+$ fateeg data/01_raw/sim --no-open --no-report
 8/8 recordings processed → data/03_primary/sim
 dashboard: data/03_primary/sim/dashboard.html
 

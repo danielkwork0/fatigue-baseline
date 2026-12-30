@@ -4,9 +4,9 @@ import mne
 import numpy as np
 import pytest
 
-from fatigue_baseline import FatigueConfig
-from fatigue_baseline.simulate import simulate_session
-from fatigue_baseline.steps.s1_input_check import check_input
+from fateeg import FatigueConfig
+from fateeg.simulate import simulate_session
+from fateeg.steps.s1_input_check import check_input
 
 
 def _check(raw, cfg=None):

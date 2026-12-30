@@ -4,7 +4,7 @@ Self-calibrating personal EEG fatigue baseline for long cognitive sessions. EEG 
 
 ## Input contract
 
-`fatigue-baseline` expects **already-cleaned, continuous EEG** and never modifies the signal:
+`fateeg` expects **already-cleaned, continuous EEG** and never modifies the signal:
 
 - band-pass filtered, 1–40 Hz
 - re-referenced (e.g. average reference)
@@ -14,7 +14,7 @@ Self-calibrating personal EEG fatigue baseline for long cognitive sessions. EEG 
 Step 1 only checks this. It warns, and records the warning in `profile["input_warnings"]` and the `input_warnings` column of `summary.tsv`, when the highpass is below 0.5 Hz, the lowpass is above 45 Hz, no re-reference is recorded, EOG channels are still present, or none of the ROI channels exist (it then uses all good EEG channels). For BIDS input the filter and reference come from `channels.tsv` (`low_cutoff`/`high_cutoff`) and `eeg.json` (`EEGReference`). Raw recordings run anyway, but their scores are unreliable until cleaned (e.g. with MNE: `raw.filter(1, 40)`, `raw.set_eeg_reference("average")`, ICA).
 
 ```python
-import fatigue_baseline as fb
+import fateeg as fb
 
 results = fb.run("/data/my-bids")   # every EEG recording in a BIDS dataset
 results.summary                     # one row per recording (pandas)
@@ -25,10 +25,10 @@ results.save()                      # BIDS derivatives: trajectories, BAD_fatigu
 Or from the shell, which does all three. No dataset ships with the repo: point it at any BIDS EEG folder.
 
 ```bash
-fatigue-baseline /path/to/bids-dataset                       # → data/03_primary/<folder name>/, opens dashboard.html
-fatigue-baseline /path/to/bids-dataset --task sart --subject 01 02 -o results/my-run
-fatigue-baseline /path/to/bids-dataset --z-threshold 2.5 --no-open
-fatigue-baseline -c configs/my-study.yaml                    # same, with input/filters/params in a file (see configs/example.yaml)
+fateeg /path/to/bids-dataset                       # → data/03_primary/<folder name>/, opens dashboard.html
+fateeg /path/to/bids-dataset --task sart --subject 01 02 -o results/my-run
+fateeg /path/to/bids-dataset --z-threshold 2.5 --no-open
+fateeg -c configs/my-study.yaml                    # same, with input/filters/params in a file (see configs/example.yaml)
 ```
 
 ## Project layout
@@ -45,7 +45,7 @@ scripts/
 ├── evaluate_sim.py         scores a run on data/01_raw/sim against sim_ground_truth.tsv
 ├── sensitivity.py          one parameter at a time → scores vs ground truth
 └── results.txt             each command followed by its output
-src/fatigue_baseline/
+src/fateeg/
 ├── main.py                 orchestrator: run, analyze, run_experiment, Results
 ├── cli.py                  shell entry point → main.run_experiment
 ├── config.py               FatigueConfig, filled from defaults.yaml; load_profile
@@ -154,7 +154,7 @@ Each recording adds about 0.8 MB per 50 minutes (a 100 Hz single-channel trace f
 
 ## Limitations
 
-- Only tested on simulated EEG (`fatigue_baseline/simulate.py`, `data/01_raw/sim`). The simulator is built on the same assumptions as the method, so good scores there show the code does what it was designed to do, not that it measures fatigue in real people. There is no validation against behaviour (reaction times, lapses) or real recordings.
+- Only tested on simulated EEG (`fateeg/simulate.py`, `data/01_raw/sim`). The simulator is built on the same assumptions as the method, so good scores there show the code does what it was designed to do, not that it measures fatigue in real people. There is no validation against behaviour (reaction times, lapses) or real recordings.
 - The simulated fatigue effect is large (fatigued segments sit at z ≈ 10–100), so `z_threshold` and `baseline_percentile` have no effect on the simulated scores (`scripts/results.txt`). How they behave on borderline real data is unknown.
 - Onsets come out about 36 s off on average (max 68 s, sub-06), late in 6 of 7 recordings (`scripts/evaluate_sim.py`). A likely cause is the 60 s minimum segment: 30 s gives 13 s mean error, 120 s gives 41 s (`scripts/sensitivity.py`). Change points also sit on the 5 s window grid.
 - Someone tired for the whole session has no alert baseline, so their fatigue is invisible: everything is scored against their own most alert stretch. Results are relative to each person and can't be compared between people as absolute levels.
@@ -171,7 +171,7 @@ Each recording adds about 0.8 MB per 50 minutes (a 100 Hz single-channel trace f
 
 ## Configuration
 
-Algorithm defaults live in `src/fatigue_baseline/defaults.yaml`. A run profile picks the data and overrides any of them:
+Algorithm defaults live in `src/fateeg/defaults.yaml`. A run profile picks the data and overrides any of them:
 
 ```yaml
 # configs/my-study.yaml
@@ -191,7 +191,7 @@ results, out, dashboard = fb.run_experiment("configs/my-study.yaml")
 results = fb.run("/data/my-bids", config=fb.FatigueConfig(z_threshold=2.5))
 ```
 
-Copy `configs/example.yaml` per study. A dataset folder given on the command line replaces `input`, and other CLI flags override the profile: `--z-threshold`, `--reject-uv`, `--window`, `--step`, `--baseline-percentile`, `--roi`, `--fixed-bands`, plus `--subject`, `--session`, `--task`, `-o`, `--no-report`, `--no-open`. Each run writes its complete resolved profile to `<output>/config.yaml`; `fatigue-baseline -c <output>/config.yaml` reproduces it.
+Copy `configs/example.yaml` per study. A dataset folder given on the command line replaces `input`, and other CLI flags override the profile: `--z-threshold`, `--reject-uv`, `--window`, `--step`, `--baseline-percentile`, `--roi`, `--fixed-bands`, plus `--subject`, `--session`, `--task`, `-o`, `--no-report`, `--no-open`. Each run writes its complete resolved profile to `<output>/config.yaml`; `fateeg -c <output>/config.yaml` reproduces it.
 
 ## Output files
 
@@ -213,4 +213,4 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest -q
 ```
 
-Each pipeline step has its own test file (`tests/test_s1_input_check.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fatigue_baseline/simulate.py`, sanity-checked in `test_simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python scripts/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. After `fatigue-baseline data/01_raw/sim`, `python scripts/evaluate_sim.py` prints onset error, episode counts and per-window agreement against `sim_ground_truth.tsv`; `python scripts/sensitivity.py [--param ...]` repeats that while changing one parameter at a time (about 2.5 min for all). `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).
+Each pipeline step has its own test file (`tests/test_s1_input_check.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fateeg/simulate.py`, sanity-checked in `test_simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python scripts/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. After `fateeg data/01_raw/sim`, `python scripts/evaluate_sim.py` prints onset error, episode counts and per-window agreement against `sim_ground_truth.tsv`; `python scripts/sensitivity.py [--param ...]` repeats that while changing one parameter at a time (about 2.5 min for all). `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).

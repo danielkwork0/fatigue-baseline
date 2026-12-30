@@ -28,12 +28,12 @@ def summary_row(rec):
 def save(results, out, report=True):
     out.mkdir(parents=True, exist_ok=True)
     (out / "dataset_description.json").write_text(json.dumps({
-        "Name": "fatigue-baseline",
+        "Name": "fateeg",
         "BIDSVersion": "1.9.0",
         "DatasetType": "derivative",
-        "GeneratedBy": [{"Name": "fatigue-baseline", "Version": version("fatigue-baseline")}],
+        "GeneratedBy": [{"Name": "fateeg", "Version": version("fateeg")}],
     }, indent=2))
-    # A complete run profile, so `fatigue-baseline -c <out>/config.yaml` reproduces these outputs.
+    # A complete run profile, so `fateeg -c <out>/config.yaml` reproduces these outputs.
     profile = {"input": str(results.source) if results.source else None, "output": str(out),
                **results.selection, "params": results.config.to_dict()}
     (out / "config.yaml").write_text(yaml.safe_dump(profile, sort_keys=False))

@@ -1,6 +1,6 @@
 from importlib.metadata import version
 
-__version__ = version("fatigue-baseline")
+__version__ = version("fateeg")
 
 from .config import FatigueConfig, load_profile
 from .export.mne import add_fatigue_metadata

@@ -9,9 +9,9 @@ import mne
 import pandas as pd
 import pytest
 
-import fatigue_baseline as fb
-from fatigue_baseline.cli import main
-from fatigue_baseline.simulate import simulate_session
+import fateeg as fb
+from fateeg.cli import main
+from fateeg.simulate import simulate_session
 
 ONSET_TOLERANCE_S = 90
 
@@ -23,7 +23,7 @@ def results(bids_root):
 
 @pytest.fixture(scope="module")
 def derivatives(results, tmp_path_factory):
-    out = tmp_path_factory.mktemp("out") / "fatigue-baseline"
+    out = tmp_path_factory.mktemp("out") / "fateeg"
     results.save(out, report=False)
     return out
 

@@ -1,7 +1,7 @@
 import numpy as np
 
-from fatigue_baseline import FatigueConfig
-from fatigue_baseline.steps.s6_classify import classify_segments, fatigue_episodes
+from fateeg import FatigueConfig
+from fateeg.steps.s6_classify import classify_segments, fatigue_episodes
 
 
 def test_warmup_only_before_first_alert_segment():

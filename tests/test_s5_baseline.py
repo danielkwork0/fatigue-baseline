@@ -1,7 +1,7 @@
 import numpy as np
 
-from fatigue_baseline import FatigueConfig
-from fatigue_baseline.steps.s5_baseline import personalized_z, robust_baseline, select_alert_segments
+from fateeg import FatigueConfig
+from fateeg.steps.s5_baseline import personalized_z, robust_baseline, select_alert_segments
 
 
 def test_picks_lowest_segments_until_coverage():

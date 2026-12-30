@@ -4,8 +4,8 @@ import mne
 import numpy as np
 import pytest
 
-from fatigue_baseline import FatigueConfig, add_fatigue_metadata, estimate_personal_fatigue
-from fatigue_baseline.simulate import simulate_session
+from fateeg import FatigueConfig, add_fatigue_metadata, estimate_personal_fatigue
+from fateeg.simulate import simulate_session
 
 ONSET_TOLERANCE_S = 90
 

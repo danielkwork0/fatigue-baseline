@@ -1,7 +1,7 @@
 import mne_bids
 import pytest
 
-from fatigue_baseline.simulate import simulate_session, write_bids
+from fateeg.simulate import simulate_session, write_bids
 
 MEAS_DATE = 1_700_000_000
 BIDS_SUBJECTS = {"01": {"onset_min": 12, "seed": 1}, "02": {"onset_min": None, "seed": 2}}

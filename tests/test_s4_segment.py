@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from fatigue_baseline import FatigueConfig
-from fatigue_baseline.steps.s4_segment import detect_change_points
+from fateeg import FatigueConfig
+from fateeg.steps.s4_segment import detect_change_points
 
 
 def test_finds_a_step_change():

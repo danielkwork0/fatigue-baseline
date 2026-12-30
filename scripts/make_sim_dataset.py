@@ -6,7 +6,7 @@ import mne_bids
 import numpy as np
 import pandas as pd
 
-from fatigue_baseline.simulate import CHUNK_S, add_artifact_bursts, as_cleaned, colored_noise, drowsiness, eeg_chunk, write_bids
+from fateeg.simulate import CHUNK_S, add_artifact_bursts, as_cleaned, colored_noise, drowsiness, eeg_chunk, write_bids
 
 RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "01_raw"
 BIDS_ROOT = RAW_DIR / "sim"

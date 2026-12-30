@@ -3,7 +3,7 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "fatigue-baseline"
+name = "fateeg"
 version = "0.1.0"
 description = "Self-calibrating personal EEG fatigue baseline for BIDS datasets"
 readme = "README.md"
@@ -14,13 +14,13 @@ dependencies = ["mne>=1.6", "mne-bids>=0.15", "numpy", "scipy", "pandas", "specp
 dev = ["pytest", "pybv"]
 
 [project.scripts]
-fatigue-baseline = "fatigue_baseline.cli:main"
+fateeg = "fateeg.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-fatigue_baseline = ["defaults.yaml", "dashboard/index.html", "dashboard/core.js"]
+fateeg = ["defaults.yaml", "dashboard/index.html", "dashboard/core.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

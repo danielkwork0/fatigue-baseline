@@ -62,7 +62,7 @@ def write_dashboard(results, path):
     c = asdict(results.config)
     payload = {
         "dataset": _dataset_name(results.source),
-        "version": version("fatigue-baseline"),
+        "version": version("fateeg"),
         "windowS": c["window_s"], "stepS": c["step_s"], "traceSfreq": TRACE_SFREQ, "traceUvPerUnit": TRACE_UV_PER_UNIT,
         "config": {"rejectUv": c["reject_ptp_v"] * 1e6, "smoothWindows": c["smooth_windows"], "minSegmentS": c["min_segment_s"],
                    "penaltyScale": c["penalty_scale"], "baselinePercentile": c["baseline_percentile"],
