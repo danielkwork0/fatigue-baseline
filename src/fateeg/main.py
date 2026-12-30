@@ -7,7 +7,7 @@ import mne
 import numpy as np
 import pandas as pd
 
-from . import bids
+from .recordings import find_recordings, read_recording
 from .config import FatigueConfig, load_profile
 from .export import dashboard as html_dashboard, files
 from .export.mne import add_fatigue_metadata, make_annotations
@@ -20,7 +20,6 @@ PRIMARY_DIR = Path("data") / "03_primary"
 class RecordingResult:
     id: str
     subject: str | None
-    entities: dict
     duration: float | None
     trajectory: pd.DataFrame | None = None
     profile: dict | None = None
@@ -36,7 +35,7 @@ class RecordingResult:
 
     @property
     def events(self):
-        # BIDS events.tsv convention: onsets in seconds from the first sample, matching trajectory["time_s"].
+        # events.tsv convention: onsets in seconds from the first sample, matching trajectory["time_s"].
         a = self.annotations
         return pd.DataFrame({"onset": a.onset - self.annotation_offset, "duration": a.duration, "trial_type": a.description})
 
@@ -100,7 +99,7 @@ class Results:
 
     def _default_out(self):
         if self.source is None:
-            raise ValueError("results don't come from a BIDS folder; pass an output path")
+            raise ValueError("results don't come from a folder; pass an output path")
         return PRIMARY_DIR / self.source.name
 
 
@@ -110,56 +109,58 @@ def estimate_personal_fatigue(raw, cfg=None):
     return trajectory, profile, make_annotations(trajectory, raw, cfg)
 
 
-def analyze(raw, name="recording", cfg=None, subject=None, entities=None):
+def analyze(raw, name="recording", cfg=None, subject=None):
     cfg = cfg or FatigueConfig()
     roi, trajectory, profile = run_pipeline(raw, cfg)
     annotations = make_annotations(trajectory, raw, cfg)
     trace, channel = html_dashboard.trace(raw, roi)
     offset = raw.first_time if raw.info["meas_date"] is not None else 0.0
-    return RecordingResult(name, subject, entities or {}, float(raw.times[-1]), trajectory, profile, annotations, trace, channel, offset)
+    return RecordingResult(name, subject, float(raw.times[-1]), trajectory, profile, annotations, trace, channel, offset)
 
 
-def _inputs(source, subjects, sessions, tasks):
+def _inputs(source, basename, subjects):
     if isinstance(source, (str, Path)):
-        recordings = bids.find_recordings(source, subjects, sessions, tasks)
+        if not basename:
+            raise ValueError("a folder needs a basename pattern, e.g. '{subject}_task-sart.set'")
+        recordings = find_recordings(source, basename, subjects)
         if not recordings:
-            raise FileNotFoundError(f"no EEG recordings found under {source}")
-        for bids_path in recordings:
-            yield bids.recording_id(bids_path), bids_path.subject, bids.entities(bids_path), lambda p=bids_path: bids.read_recording(p)
+            raise FileNotFoundError(f"no files matching {basename!r} under {source}")
+        for path, subject in recordings:
+            yield path.stem, subject, lambda p=path: read_recording(p)
         return
     if isinstance(source, mne.io.BaseRaw):
         source = {"recording": source}
     elif not isinstance(source, dict):
         source = {f"rec-{i:02d}": raw for i, raw in enumerate(source, 1)}
     for name, raw in source.items():
-        yield name, None, {}, lambda r=raw: r
+        yield name, None, lambda r=raw: r
 
 
-def run(source, subjects=None, sessions=None, tasks=None, config=None, verbose=True):
+def run(source, basename=None, subjects=None, config=None, verbose=True):
     cfg = config or FatigueConfig()
-    items = list(_inputs(source, subjects, sessions, tasks))
+    items = list(_inputs(source, basename, subjects))
     results = []
-    for n, (rec_id, subject, entities, load) in enumerate(items, 1):
+    for n, (rec_id, subject, load) in enumerate(items, 1):
         if verbose:
             print(f"[{n}/{len(items)}] {rec_id}", flush=True)
         raw = None
         try:
             raw = load()
-            results.append(analyze(raw, rec_id, cfg, subject, entities))
+            results.append(analyze(raw, rec_id, cfg, subject))
         except Exception as exc:
             # One unreadable or too-short recording shouldn't sink a cohort run; it's listed in the summary.
             if verbose:
                 print(f"  failed: {exc}", file=sys.stderr)
                 traceback.print_exc(limit=1)
-            results.append(RecordingResult(rec_id, subject, entities, float(raw.times[-1]) if raw is not None else None, error=str(exc)))
-    selection = {"subjects": subjects, "sessions": sessions, "tasks": tasks}
+            results.append(RecordingResult(rec_id, subject, float(raw.times[-1]) if raw is not None else None, error=str(exc)))
+    selection = {"basename": basename, "subjects": subjects}
     return Results(results, cfg, source if isinstance(source, (str, Path)) else None, selection)
 
 
 def run_experiment(profile, report=True, open_browser=True, verbose=True):
     if not isinstance(profile, dict):
         profile = load_profile(profile)
-    results = run(profile["input"], profile.get("subjects"), profile.get("sessions"), profile.get("tasks"), profile["params"], verbose)
+    results = run(profile["input"], profile.get("basename"), profile.get("subjects"), profile["params"], verbose)
     out = results.save(profile.get("output"), report=report)
     path = results.dashboard(out / "dashboard.html", open_browser=open_browser) if len(results.failed) < len(results) else None
     return results, out, path

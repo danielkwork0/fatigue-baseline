@@ -9,25 +9,28 @@ Self-calibrating personal EEG fatigue baseline for long cognitive sessions. EEG 
 - band-pass filtered, 1–40 Hz
 - re-referenced (e.g. average reference)
 - eye artifacts (blinks, slow eye movements) removed, e.g. by ICA or EOG regression
-- bad channels marked in `bads` / `channels.tsv`, bad spans as `BAD_*` annotations
+- bad channels marked in `bads`, bad spans as `BAD_*` annotations
+- one file per recording, any format `mne.io.read_raw` opens (`.set`, `.fif`, `.edf`, `.bdf`, `.vhdr`, `.cnt`, …)
 
-Step 1 only checks this. It warns, and records the warning in `profile["input_warnings"]` and the `input_warnings` column of `summary.tsv`, when the highpass is below 0.5 Hz, the lowpass is above 45 Hz, no re-reference is recorded, EOG channels are still present, or none of the ROI channels exist (it then uses all good EEG channels). For BIDS input the filter and reference come from `channels.tsv` (`low_cutoff`/`high_cutoff`) and `eeg.json` (`EEGReference`). Raw recordings run anyway, but their scores are unreliable until cleaned (e.g. with MNE: `raw.filter(1, 40)`, `raw.set_eeg_reference("average")`, ICA).
+Step 1 only checks this. It warns, and records the warning in `profile["input_warnings"]` and the `input_warnings` column of `summary.tsv`, when the highpass is below 0.5 Hz, the lowpass is above 45 Hz, no re-reference is recorded, EOG channels are still present, or none of the ROI channels exist (it then uses all good EEG channels). Filter and reference are read from the file itself; formats that don't store them (e.g. EEGLAB `.set`) always trigger those warnings. Raw recordings run anyway, but their scores are unreliable until cleaned (e.g. with MNE: `raw.filter(1, 40)`, `raw.set_eeg_reference("average")`, ICA).
 
 ```python
 import fateeg as fb
 
-results = fb.run("/data/my-bids")   # every EEG recording in a BIDS dataset
+results = fb.run("/data/my-study", "{subject}_N2pc_*.set")   # every matching file under the folder
 results.summary                     # one row per recording (pandas)
-results.dashboard()                 # writes and opens data/03_primary/my-bids/dashboard.html
-results.save()                      # BIDS derivatives: trajectories, BAD_fatigue spans, profiles, QC reports
+results.dashboard()                 # writes and opens data/03_primary/my-study/dashboard.html
+results.save()                      # trajectories, BAD_fatigue spans, profiles, QC reports
 ```
 
-Or from the shell, which does all three. No dataset ships with the repo: point it at any BIDS EEG folder.
+The basename is a file name pattern: `{subject}` marks the subject ID (exactly once) and `*` matches anything. The folder is searched recursively, so `sub-01/sub-01_task-sart.fif` and `1/1_N2pc_ica.set` layouts both work. Each file is one recording, its ID is the file name without extension.
+
+Or from the shell, which does all three. No dataset ships with the repo.
 
 ```bash
-fateeg /path/to/bids-dataset                       # → data/03_primary/<folder name>/, opens dashboard.html
-fateeg /path/to/bids-dataset --task sart --subject 01 02 -o results/my-run
-fateeg /path/to/bids-dataset --z-threshold 2.5 --no-open
+fateeg /path/to/study -b "{subject}_N2pc_*.set"     # → data/03_primary/<folder name>/, opens dashboard.html
+fateeg /path/to/study -b "{subject}_N2pc_*.set" --subject 1 2 -o results/my-run
+fateeg /path/to/study -b "{subject}_N2pc_*.set" --z-threshold 2.5 --no-open
 fateeg -c configs/my-study.yaml                    # same, with input/filters/params in a file (see configs/example.yaml)
 ```
 
@@ -38,7 +41,7 @@ Organized as a pipe-and-filter project: the folders follow the pipeline's order,
 ```
 configs/example.yaml        template run profile: input, output, filters, parameter overrides
 data/                       not tracked in git
-├── 01_raw/sim/             simulated BIDS dataset (+ sim_ground_truth.tsv), made by evaluation/make_sim_dataset.py
+├── 01_raw/sim/             simulated dataset, one .fif per recording (+ sim_ground_truth.tsv), made by evaluation/make_sim_dataset.py
 └── 03_primary/sim/         outputs of a run
 evaluation/
 ├── make_sim_dataset.py     regenerates data/01_raw/sim
@@ -51,7 +54,7 @@ src/fateeg/
 ├── cli.py                  shell entry point → main.run_experiment
 ├── config.py               FatigueConfig, filled from defaults.yaml; load_profile
 ├── defaults.yaml           every algorithm parameter and its default
-├── bids.py                 find and read BIDS recordings
+├── recordings.py           find files by basename pattern, read them
 ├── simulate.py             synthetic EEG with known fatigue ground truth (tests + evaluation)
 ├── pipeline/runner.py      run_pipeline: steps 1–7 in order, one recording
 ├── steps/
@@ -63,7 +66,7 @@ src/fateeg/
 │   ├── s6_classify.py      alert / warmup / fatigued, episodes
 │   └── s7_validate.py      1/f sanity check
 ├── export/
-│   ├── files.py            BIDS-style derivative files, summary.tsv, config.yaml
+│   ├── files.py            per-recording output files, summary.tsv, config.yaml
 │   ├── report.py           mne.Report QC figure
 │   ├── dashboard.py        self-contained dashboard.html
 │   └── mne.py              BAD_* annotations, epoch metadata
@@ -79,14 +82,14 @@ Dependency flow is `cli → main → pipeline → steps → config`, with `main`
 pip install -e .          # from a clone of this repo
 ```
 
-Python ≥ 3.10. Pulls in MNE, MNE-BIDS, specparam and ruptures.
+Python ≥ 3.10. Pulls in MNE, specparam and ruptures.
 
 ## Working with results
 
 ```python
-results = fb.run("/data/my-bids", subjects=["01", "02"], tasks=["sart"])
+results = fb.run("/data/my-study", "sub-{subject}_task-sart.fif", subjects=["01", "02"])
 
-rec = results["sub-01_ses-1_task-sart"]
+rec = results["sub-01_task-sart"]
 rec.trajectory          # one row per 10 s window: band powers, index, z, 1/f exponent, state
 rec.profile             # alpha peak, bands, baseline, onset, episodes, 1/f check
 rec.annotations         # mne.Annotations: BAD_fatigue / BAD_warmup
@@ -104,7 +107,7 @@ epochs = mne.Epochs(raw, events, reject_by_annotation=True)   # BAD_fatigue / BA
 epochs = rec.add_metadata(epochs, raw)                        # adds fatigue_z, fatigue_state, is_fatigued
 ```
 
-Not BIDS? Pass `mne.io.Raw` objects directly:
+Already loaded? Pass `mne.io.Raw` objects directly:
 
 ```python
 results = fb.run({"P01": raw1, "P02": raw2})
@@ -178,10 +181,10 @@ Algorithm defaults live in `src/fateeg/defaults.yaml`. A run profile picks the d
 
 ```yaml
 # configs/my-study.yaml
-input: /data/my-bids
-output: data/03_primary/my-study   # or null for data/03_primary/<dataset folder>
+input: /data/my-study
+basename: "sub-{subject}_task-sart.fif"
+output: data/03_primary/my-study   # or null for data/03_primary/<input folder>
 subjects: ["01", "02"]
-tasks: [sart]
 params:
   z_threshold: 2.5
   individual_alpha: false
@@ -191,14 +194,14 @@ params:
 ```python
 results, out, dashboard = fb.run_experiment("configs/my-study.yaml")
 # or, without a file:
-results = fb.run("/data/my-bids", config=fb.FatigueConfig(z_threshold=2.5))
+results = fb.run("/data/my-study", "sub-{subject}_task-sart.fif", config=fb.FatigueConfig(z_threshold=2.5))
 ```
 
-Copy `configs/example.yaml` per study. A dataset folder given on the command line replaces `input`, and other CLI flags override the profile: `--z-threshold`, `--reject-uv`, `--window`, `--step`, `--baseline-percentile`, `--roi`, `--fixed-bands`, plus `--subject`, `--session`, `--task`, `-o`, `--no-report`, `--no-open`. Each run writes its complete resolved profile to `<output>/config.yaml`; `fateeg -c <output>/config.yaml` reproduces it.
+Copy `configs/example.yaml` per study. A folder given on the command line replaces `input` and `-b` replaces `basename`, and other CLI flags override the profile: `--z-threshold`, `--reject-uv`, `--window`, `--step`, `--baseline-percentile`, `--roi`, `--fixed-bands`, plus `--subject`, `-o`, `--no-report`, `--no-open`. Each run writes its complete resolved profile to `<output>/config.yaml`; `fateeg -c <output>/config.yaml` reproduces it.
 
 ## Output files
 
-`results.save()` writes a BIDS derivative to `data/03_primary/<dataset folder>/` (relative to the working directory), or to the folder you pass:
+`results.save()` writes to `data/03_primary/<input folder>/` (relative to the working directory), or to the folder you pass:
 
 | File | |
 |---|---|
@@ -207,7 +210,7 @@ Copy `configs/example.yaml` per study. A dataset folder given on the command lin
 | `sub-*/…_desc-fatigue_profile.json` | `rec.profile` |
 | `sub-*/…_desc-fatigue_qc.html` | `mne.Report` QC figure (skip with `report=False`) |
 | `summary.tsv` | `results.summary` |
-| `config.yaml` | the run profile: input, filters, every parameter |
+| `config.yaml` | the run profile: input, basename, subjects, every parameter |
 
 ## Development
 
@@ -216,4 +219,4 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest -q
 ```
 
-Each pipeline step has its own test file (`tests/test_s1_input_check.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fateeg/simulate.py`, sanity-checked in `test_simulate.py`), written to a temporary BIDS dataset for the end-to-end tests. `python evaluation/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. After `fateeg data/01_raw/sim`, `python evaluation/evaluate_sim.py` prints onset error, episode counts, per-window sensitivity, specificity and κ against `sim_ground_truth.tsv`; `python evaluation/sensitivity.py [--param ...]` repeats that while changing one parameter at a time (about 2.5 min for all); `python evaluation/robustness.py` scales the fatigue effect down and counts false positives over 30 null seeds (about 3 min). `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).
+Each pipeline step has its own test file (`tests/test_s1_input_check.py` … `test_s7_validate.py`). `test_runner.py` and `test_cli.py` run whole simulated sessions with known ground truth (`fateeg/simulate.py`, sanity-checked in `test_simulate.py`), saved as `.fif` files in a temporary folder for the end-to-end tests. `python evaluation/make_sim_dataset.py` regenerates the larger 8-recording dataset in `data/01_raw/sim`. After `fateeg data/01_raw/sim -b 'sub-{subject}_*eeg.fif'`, `python evaluation/evaluate_sim.py` prints onset error, episode counts, per-window sensitivity, specificity and κ against `sim_ground_truth.tsv`; `python evaluation/sensitivity.py [--param ...]` repeats that while changing one parameter at a time (about 2.5 min for all); `python evaluation/robustness.py` scales the fatigue effect down and counts false positives over 30 null seeds (about 3 min). `test_dashboard_core_matches_python` checks the dashboard's JS port of the pipeline against Python (needs Node).

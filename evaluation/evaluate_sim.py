@@ -22,7 +22,7 @@ def load_ground_truth(path=GROUND_TRUTH):
 
 def recording_id(row):
     ses = f"_ses-{row['session']}" if pd.notna(row["session"]) else ""
-    return f"sub-{row['subject']}{ses}_task-{TASK}"
+    return f"sub-{row['subject']}{ses}_task-{TASK}_eeg"
 
 
 def true_episodes(row):
@@ -108,7 +108,7 @@ def load_outputs(out_dir, rec_id):
 
 def main():
     parser = argparse.ArgumentParser(description="Compare a pipeline run on data/01_raw/sim with the simulation's ground truth.")
-    parser.add_argument("--output", type=Path, default=OUTPUT_DIR, help="folder written by `fateeg data/01_raw/sim`")
+    parser.add_argument("--output", type=Path, default=OUTPUT_DIR, help="folder written by `fateeg data/01_raw/sim -b 'sub-{subject}_*eeg.fif'`")
     args = parser.parse_args()
 
     rows = [evaluate(row, *load_outputs(args.output, recording_id(row))) for _, row in load_ground_truth().iterrows()]

@@ -5,13 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fateeg"
 version = "0.1.0"
-description = "Self-calibrating personal EEG fatigue baseline for BIDS datasets"
+description = "Self-calibrating personal EEG fatigue baseline for continuous, cleaned EEG recordings"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["mne>=1.6", "mne-bids>=0.15", "numpy", "scipy", "pandas", "specparam>=2.0.0rc1", "ruptures", "matplotlib", "pyyaml"]
+dependencies = ["mne>=1.6", "numpy", "scipy", "pandas", "specparam>=2.0.0rc1", "ruptures", "matplotlib", "pyyaml"]
 
 [project.optional-dependencies]
-dev = ["pytest", "pybv"]
+dev = ["pytest"]
 
 [project.scripts]
 fateeg = "fateeg.cli:main"

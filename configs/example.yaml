@@ -1,10 +1,9 @@
 # Run with: fateeg -c configs/example.yaml
 # Copy this file per study. `input` can also be given on the command line instead.
-input: /path/to/bids-dataset
-output: null            # default: data/03_primary/<dataset folder name>
-subjects: null          # e.g. ["01", "02"]
-sessions: null
-tasks: null             # e.g. [sart]
+input: /path/to/study          # searched recursively
+basename: "{subject}_N2pc_*.set"   # {subject} = subject ID, * = anything
+output: null            # default: data/03_primary/<input folder name>
+subjects: null          # e.g. ["1", "2"]
 params:                 # any field from src/fateeg/defaults.yaml
   z_threshold: 2.0
   baseline_percentile: 20.0

@@ -11,7 +11,7 @@ DASHBOARD_SRC = Path(__file__).parent.parent / "dashboard"
 TRACE_SFREQ = 100
 TRACE_PREFERRED = ("Pz", "POz", "Oz", "P3", "P4")
 TRACE_UV_PER_UNIT = 0.05
-# Closing-tag-safe JSON for a <script> block; the payload carries user-provided BIDS labels.
+# Closing-tag-safe JSON for a <script> block; the payload carries user-provided file names.
 SCRIPT_ESCAPES = {"<": "\\u003c", ">": "\\u003e", "&": "\\u0026", " ": "\\u2028", " ": "\\u2029"}
 
 
@@ -32,7 +32,7 @@ def _entry(rec):
     return {
         "id": rec.id,
         "subject": rec.subject,
-        "label": " · ".join(f"{k} {v}" for k, v in rec.entities.items()),
+        "label": rec.id if rec.subject else "",
         "duration": rec.duration,
         "traceChannel": rec.trace_channel,
         "trace": base64.b64encode(q.tobytes()).decode(),
@@ -48,14 +48,7 @@ def _entry(rec):
 
 
 def _dataset_name(source):
-    if source is None:
-        return None
-    description = source / "dataset_description.json"
-    if description.exists():
-        name = json.loads(description.read_text()).get("Name")
-        if name and name != "[Unspecified]":
-            return name
-    return source.resolve().name
+    return source.resolve().name if source is not None else None
 
 
 def write_dashboard(results, path):

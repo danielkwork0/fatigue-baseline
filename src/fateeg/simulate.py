@@ -1,5 +1,4 @@
 import mne
-import mne_bids
 import numpy as np
 
 CHANNELS = ["Fz", "Cz", "P3", "Pz", "P4", "O1", "Oz", "O2"]
@@ -60,13 +59,6 @@ def as_cleaned(raw):
     raw.filter(*CLEAN_BAND_HZ, picks="eeg", verbose=False)
     raw.set_eeg_reference("average", verbose=False)
     return raw
-
-
-def write_bids(raw, bids_path):
-    mne_bids.write_raw_bids(raw, bids_path, format="BrainVision", allow_preload=True, overwrite=True, verbose=False)
-    sidecar = bids_path.copy().update(suffix="eeg", extension=".json")
-    mne_bids.update_sidecar_json(sidecar, {"EEGReference": "average", "SoftwareFilters": {
-        "Butterworth band-pass": {"HighPass": CLEAN_BAND_HZ[0], "LowPass": CLEAN_BAND_HZ[1]}}}, verbose=False)
 
 
 def simulate_session(duration_min=50, sfreq=250, warmup_min=0, onset_min=30, seed=0, chunk_s=CHUNK_S,

@@ -2,14 +2,14 @@ import shutil
 from pathlib import Path
 
 import mne
-import mne_bids
 import numpy as np
 import pandas as pd
 
-from fateeg.simulate import CHUNK_S, add_artifact_bursts, as_cleaned, colored_noise, drowsiness, eeg_chunk, write_bids
+from fateeg.simulate import CHUNK_S, add_artifact_bursts, as_cleaned, colored_noise, drowsiness, eeg_chunk
 
 RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "01_raw"
-BIDS_ROOT = RAW_DIR / "sim"
+SIM_ROOT = RAW_DIR / "sim"
+SIM_BASENAME = "sub-{subject}_*eeg.fif"
 MEAS_DATE = 1_735_000_000
 TASK = "sart"
 
@@ -96,15 +96,17 @@ def ground_truth_row(rec):
 
 
 def main():
-    if BIDS_ROOT.exists():
-        shutil.rmtree(BIDS_ROOT)
+    if SIM_ROOT.exists():
+        shutil.rmtree(SIM_ROOT)
     rows = []
     for rec in RECORDINGS:
         raw = simulate(rec)
-        path = mne_bids.BIDSPath(subject=rec["subject"], session=rec["session"], task=TASK, root=BIDS_ROOT, datatype="eeg")
-        write_bids(raw, path)
+        ses = f"_ses-{rec['session']}" if rec["session"] else ""
+        path = SIM_ROOT / f"sub-{rec['subject']}" / f"sub-{rec['subject']}{ses}_task-{TASK}_eeg.fif"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        raw.save(path, verbose=False)
         rows.append(ground_truth_row(rec))
-        print(f"wrote {path.basename}")
+        print(f"wrote {path.name}")
     pd.DataFrame(rows).to_csv(RAW_DIR / "sim_ground_truth.tsv", sep="\t", index=False)
 
 

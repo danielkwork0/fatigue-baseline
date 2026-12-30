@@ -6,8 +6,8 @@ import pandas as pd
 
 import fateeg as fb
 from evaluate_sim import evaluate, load_ground_truth, recording_id, summarize
-from make_sim_dataset import BIDS_ROOT
-from fateeg import bids
+from make_sim_dataset import SIM_BASENAME, SIM_ROOT
+from fateeg.recordings import find_recordings, read_recording
 
 # One parameter changed at a time; everything else stays at the defaults.
 VARIATIONS = {
@@ -21,10 +21,8 @@ VARIATIONS = {
 
 def load_raws():
     raws = {}
-    for path in bids.find_recordings(BIDS_ROOT):
-        raw = bids.read_recording(path)
-        raw.load_data(verbose=False)
-        raws[bids.recording_id(path)] = raw
+    for path, _ in find_recordings(SIM_ROOT, SIM_BASENAME):
+        raws[path.stem] = read_recording(path).load_data(verbose=False)
     return raws
 
 

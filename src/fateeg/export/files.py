@@ -1,5 +1,4 @@
 import json
-from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +17,7 @@ def _json_default(value):
 
 
 def summary_row(rec):
-    row = {"recording": rec.id, "subject": rec.subject, **rec.entities, "duration_s": round(rec.duration, 2) if rec.duration is not None else None}
+    row = {"recording": rec.id, "subject": rec.subject, "duration_s": round(rec.duration, 2) if rec.duration is not None else None}
     row.update({k: (rec.profile or {}).get(k) for k in SUMMARY_FIELDS})
     row["input_warnings"] = "; ".join((rec.profile or {}).get("input_warnings", [])) or None
     row["error"] = rec.error
@@ -27,12 +26,6 @@ def summary_row(rec):
 
 def save(results, out, report=True):
     out.mkdir(parents=True, exist_ok=True)
-    (out / "dataset_description.json").write_text(json.dumps({
-        "Name": "fateeg",
-        "BIDSVersion": "1.9.0",
-        "DatasetType": "derivative",
-        "GeneratedBy": [{"Name": "fateeg", "Version": version("fateeg")}],
-    }, indent=2))
     # A complete run profile, so `fateeg -c <out>/config.yaml` reproduces these outputs.
     profile = {"input": str(results.source) if results.source else None, "output": str(out),
                **results.selection, "params": results.config.to_dict()}
@@ -49,7 +42,7 @@ def _write_recording(out, rec, cfg, report):
     stem = folder / f"{rec.id}_desc-fatigue"
     rec.trajectory.to_csv(f"{stem}_trajectory.tsv", sep="\t", index=False, na_rep="n/a")
     Path(f"{stem}_profile.json").write_text(json.dumps(rec.profile, indent=2, default=_json_default))
-    # Onsets relative to the first sample, matching the trajectory's time column and BIDS events.tsv.
+    # Onsets relative to the first sample, matching the trajectory's time column.
     rec.events.to_csv(f"{stem}_annot.tsv", sep="\t", index=False)
     if report:
         build_report(rec.trajectory, rec.profile, cfg, f"{stem}_qc.html")

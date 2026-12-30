@@ -14,11 +14,12 @@ from fateeg.cli import main
 from fateeg.simulate import simulate_session
 
 ONSET_TOLERANCE_S = 90
+BASENAME = "sub-{subject}_task-sart_eeg.fif"
 
 
 @pytest.fixture(scope="module")
-def results(bids_root):
-    return fb.run(bids_root, verbose=False)
+def results(data_root):
+    return fb.run(data_root, BASENAME, verbose=False)
 
 
 @pytest.fixture(scope="module")
@@ -39,33 +40,32 @@ def _payload(path):
 
 def test_results_api(results):
     assert len(results) == 2 and not results.failed
-    assert results["sub-01_task-sart"].subject == "01"
-    assert abs(results.summary.loc["sub-01_task-sart", "fatigue_onset_s"] - 12 * 60) < ONSET_TOLERANCE_S
-    assert results.summary.loc["sub-02_task-sart", "n_fatigue_episodes"] == 0
-    assert set(results.trajectories["recording"]) == {"sub-01_task-sart", "sub-02_task-sart"}
+    assert results["sub-01_task-sart_eeg"].subject == "01"
+    assert abs(results.summary.loc["sub-01_task-sart_eeg", "fatigue_onset_s"] - 12 * 60) < ONSET_TOLERANCE_S
+    assert results.summary.loc["sub-02_task-sart_eeg", "n_fatigue_episodes"] == 0
+    assert set(results.trajectories["recording"]) == {"sub-01_task-sart_eeg", "sub-02_task-sart_eeg"}
 
 
 def test_events_relative_to_first_sample(results):
-    rec = results["sub-01_task-sart"]
+    rec = results["sub-01_task-sart_eeg"]
     assert rec.events["onset"].iloc[0] == pytest.approx(rec.profile["fatigue_onset_s"], abs=1e-6)
     assert list(rec.events.columns) == ["onset", "duration", "trial_type"]
 
 
-def test_writes_bids_derivatives(derivatives):
-    assert json.loads((derivatives / "dataset_description.json").read_text())["DatasetType"] == "derivative"
+def test_writes_derivatives(derivatives):
     for subject in ("01", "02"):
-        stem = derivatives / f"sub-{subject}" / f"sub-{subject}_task-sart_desc-fatigue"
+        stem = derivatives / f"sub-{subject}" / f"sub-{subject}_task-sart_eeg_desc-fatigue"
         for suffix in ("_trajectory.tsv", "_profile.json", "_annot.tsv"):
             assert (stem.parent / (stem.name + suffix)).exists()
     summary = pd.read_csv(derivatives / "summary.tsv", sep="\t")
-    assert list(summary["recording"]) == ["sub-01_task-sart", "sub-02_task-sart"]
+    assert list(summary["recording"]) == ["sub-01_task-sart_eeg", "sub-02_task-sart_eeg"]
 
 
 def test_dashboard_is_self_contained(dashboard):
     html = dashboard.read_text()
     assert 'src="' not in html and "fetch(" not in html
     payload = _payload(dashboard)
-    assert [s["id"] for s in payload["subjects"]] == ["sub-01_task-sart", "sub-02_task-sart"]
+    assert [s["id"] for s in payload["subjects"]] == ["sub-01_task-sart_eeg", "sub-02_task-sart_eeg"]
     assert all(s["trace"] for s in payload["subjects"])
 
 
@@ -111,17 +111,17 @@ def test_dashboard_core_matches_python(results, dashboard, tmp_path):
         assert agree > 0.98, f"{r['id']}: JS and Python states agree on only {agree:.1%} of windows"
 
 
-def test_cli(bids_root, tmp_path):
-    main([str(bids_root), "-o", str(tmp_path / "o"), "--subject", "02", "--no-report", "--no-open"])
+def test_cli(data_root, tmp_path):
+    main([str(data_root), "-b", BASENAME, "-o", str(tmp_path / "o"), "--subject", "02", "--no-report", "--no-open"])
     assert list(pd.read_csv(tmp_path / "o" / "summary.tsv", sep="\t")["subject"]) == [2]
     assert (tmp_path / "o" / "dashboard.html").exists()
     with pytest.raises(SystemExit):
-        main([str(tmp_path / "empty"), "--no-open"])
+        main([str(tmp_path / "empty"), "-b", BASENAME, "--no-open"])
 
 
-def test_cli_config_file_and_overrides(bids_root, tmp_path):
+def test_cli_config_file_and_overrides(data_root, tmp_path):
     config = tmp_path / "run.yaml"
-    config.write_text(yaml.safe_dump({"input": str(bids_root), "output": str(tmp_path / "o"), "subjects": ["02"],
+    config.write_text(yaml.safe_dump({"input": str(data_root), "basename": BASENAME, "output": str(tmp_path / "o"), "subjects": ["02"],
                                       "params": {"z_threshold": 3.0, "smooth_windows": 5}}))
     main(["-c", str(config), "--baseline-percentile", "25", "--no-report", "--no-open"])
     saved = fb.load_profile(tmp_path / "o" / "config.yaml")
@@ -130,10 +130,10 @@ def test_cli_config_file_and_overrides(bids_root, tmp_path):
     assert list(pd.read_csv(tmp_path / "o" / "summary.tsv", sep="\t")["subject"]) == [2]
 
 
-def test_default_output_is_primary_data(bids_root, tmp_path, monkeypatch):
+def test_default_output_is_primary_data(data_root, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    main([str(bids_root), "--subject", "02", "--no-report", "--no-open"])
-    assert (tmp_path / "data" / "03_primary" / bids_root.name / "summary.tsv").exists()
+    main([str(data_root), "-b", BASENAME, "--subject", "02", "--no-report", "--no-open"])
+    assert (tmp_path / "data" / "03_primary" / data_root.name / "summary.tsv").exists()
 
 
 def test_cli_requires_a_dataset(tmp_path, monkeypatch):
