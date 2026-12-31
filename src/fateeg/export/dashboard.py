@@ -61,6 +61,7 @@ def write_dashboard(results, path):
         "config": {"windowS": c["window_s"], "rejectUv": c["reject_ptp_v"] * 1e6, "smoothWindows": c["smooth_windows"], "minSegmentS": c["min_segment_s"],
                    "penaltyScale": c["penalty_scale"], "baselinePercentile": c["baseline_percentile"],
                    "slopeAlpha": c["slope_alpha"], "zThreshold": c["z_threshold"]},
+        "run": {"input": str(results.source.resolve()) if results.source else None, **results.selection, "params": results.config.to_dict()},
         "subjects": [_entry(r) for r in results if r.ok],
         "failed": [{"id": r.id, "error": r.error} for r in results if not r.ok],
     }

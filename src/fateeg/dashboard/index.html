@@ -88,6 +88,20 @@
   .seg button[aria-pressed=true] { background: var(--baseline); color: #fff; }
   input[type=range] { width: 130px; accent-color: var(--baseline); }
   .tb-right { margin-left: auto; color: var(--muted); }
+  .params { position: relative; }
+  .params summary { list-style: none; cursor: pointer; border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; background: var(--raised); }
+  .params summary::-webkit-details-marker { display: none; }
+  .params[open] summary, .params summary.changed { border-color: var(--baseline); }
+  .params .panel-pop {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; width: 360px; padding: 12px 14px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18);
+    display: grid; grid-template-columns: auto 1fr auto; gap: 8px 10px; align-items: center;
+  }
+  .params .panel-pop .lbl { color: var(--ink-2); }
+  .params .panel-pop input[type=range] { width: 100%; }
+  .params .panel-pop b { min-width: 3.5em; text-align: right; }
+  .params .panel-pop .note { grid-column: 1 / -1; color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .params .panel-pop .actions { grid-column: 1 / -1; display: flex; gap: 8px; }
 
   .app { display: grid; grid-template-columns: 250px 1fr; min-height: 0; }
   aside { border-right: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; min-height: 0; }
@@ -184,11 +198,15 @@
 <div class="topbar">
   <span class="brand">Fatigue Baseline</span>
   <span class="tb-sep"></span>
-  <div class="tb-group" title="Recomputed live in the browser; the files on disk use the threshold from the run.">
+  <div class="tb-group" title="Recomputed live in the browser; the files on disk use the values from the run.">
     <label class="lbl" for="z">Tired if z &gt;</label>
     <input type="range" id="z" min="1" max="4" step="0.1">
     <b id="v-z"></b>
   </div>
+  <details class="params" id="params">
+    <summary id="params-sum" title="Other parameters the browser can recompute">More parameters</summary>
+    <div class="panel-pop" id="params-pop"></div>
+  </details>
   <span class="tb-right" id="tb-right"></span>
 </div>
 
@@ -256,7 +274,15 @@ let state;
 const $ = id => document.getElementById(id);
 const fmtMin = s => (s / 60).toFixed(1);
 const fmtNum = (v, d) => v == null || !Number.isFinite(v) ? "—" : v.toFixed(d);
-const analyze = subj => analyzeSubject(subj, { ...COHORT.config, stepS: COHORT.stepS, zThreshold: state.z });
+const analyze = subj => analyzeSubject(subj, { ...COHORT.config, ...state.params, stepS: COHORT.stepS, zThreshold: state.z });
+// Steps 4–7 only: everything that changes the spectra themselves (windows, ROI, bands, 1/f range) needs a Python rerun.
+const PARAMS = [
+  { key: "baselinePercentile", py: "baseline_percentile", label: "Baseline covers", unit: "%", min: 5, max: 50, step: 1 },
+  { key: "minSegmentS", py: "min_segment_s", label: "Min. segment", unit: "s", min: 20, max: 300, step: 10 },
+  { key: "penaltyScale", py: "penalty_scale", label: "Change-point penalty", unit: "×", min: 0.5, max: 10, step: 0.5 },
+  { key: "smoothWindows", py: "smooth_windows", label: "Score smoothing", unit: "win", min: 1, max: 21, step: 2 },
+  { key: "rejectUv", py: "reject_ptp_v", label: "Reject above", unit: "µV", min: 50, max: 400, step: 10, toPy: v => v * 1e-6 },
+];
 
 const traceCache = {};
 function trace(subj) {
@@ -660,10 +686,44 @@ function drawFailed() {
   for (const f of COHORT.failed) el("div", { text: `${f.id}: ${f.error}`, title: f.error }, box);
 }
 
+function drawParams() {
+  const pop = $("params-pop");
+  pop.replaceChildren();
+  for (const p of PARAMS) {
+    el("label", { class: "lbl", for: `p-${p.key}`, text: p.label }, pop);
+    const input = el("input", { type: "range", id: `p-${p.key}`, min: p.min, max: p.max, step: p.step, value: state.params[p.key] }, pop);
+    const out = el("b", { text: `${state.params[p.key]} ${p.unit}` }, pop);
+    input.addEventListener("input", e => { state.params[p.key] = Number(e.target.value); out.textContent = `${state.params[p.key]} ${p.unit}`; render(); });
+  }
+  el("div", { class: "note", text: "Recomputed live, like the threshold. Saved files keep the run's values: download the config and rerun with fateeg -c to export." }, pop);
+  const actions = el("div", { class: "actions" }, pop);
+  el("button", { id: "params-reset", text: "Reset to run" }, actions).addEventListener("click", () => {
+    state.z = COHORT.config.zThreshold;
+    for (const p of PARAMS) state.params[p.key] = COHORT.config[p.key];
+    drawParams();
+    render();
+  });
+  el("button", { id: "params-export", text: "Download config.yaml" }, actions).addEventListener("click", exportConfig);
+}
+
+function exportConfig() {
+  // The run's full profile with the browser values swapped in, so `fateeg -c config.yaml` reproduces what is on screen.
+  const run = COHORT.run;
+  const params = { ...run.params, z_threshold: state.z };
+  for (const p of PARAMS) params[p.py] = p.toPy ? +p.toPy(state.params[p.key]).toPrecision(6) : state.params[p.key];
+  const y = v => v == null ? "null" : Array.isArray(v) ? `[${v.map(y).join(", ")}]` : typeof v === "object" ? JSON.stringify(v) : typeof v === "string" ? JSON.stringify(v) : String(v);
+  const lines = ["# Exported from the dashboard. Run with: fateeg -c config.yaml", ...["input", "basename", "subjects"].map(k => `${k}: ${y(run[k])}`), "params:",
+    ...Object.entries(params).map(([k, v]) => `  ${k}: ${y(v)}`)];
+  const a = el("a", { href: URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/yaml" })), download: "config.yaml" });
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 function render() {
   const results = SUBJECTS.map(analyze);
   $("z").value = state.z;
   $("v-z").textContent = state.z.toFixed(1);
+  $("params-sum").classList.toggle("changed", PARAMS.some(p => state.params[p.key] !== COHORT.config[p.key]));
   const onOverview = state.selected === OVERVIEW;
   $("overview").hidden = !onOverview;
   $("recording").hidden = onOverview;
@@ -720,7 +780,8 @@ document.addEventListener("keydown", e => {
 COHORT = JSON.parse($("cohort").textContent);
 SUBJECTS = COHORT.subjects;
 {
-  state = { z: COHORT.config.zThreshold, selected: OVERVIEW, trial: null, sort: ["recording", 1] };
+  state = { z: COHORT.config.zThreshold, params: Object.fromEntries(PARAMS.map(p => [p.key, COHORT.config[p.key]])), selected: OVERVIEW, trial: null, sort: ["recording", 1] };
+  drawParams();
   const fromHash = decodeURIComponent(location.hash.slice(1));
   if (SUBJECTS.some(s => s.id === fromHash)) state.selected = fromHash;
   document.title = `${COHORT.dataset || "Cohort"} · Fatigue Baseline`;
