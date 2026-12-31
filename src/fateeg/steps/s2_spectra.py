@@ -10,10 +10,15 @@ def make_windows(raw, picks, cfg):
                         reject_by_annotation=True, preload=True, verbose=False)
     n_total = len(epochs.drop_log)
     centers = np.arange(n_total) * cfg.step_s + cfg.window_s / 2
-    # Peak-to-peak is kept per window (NaN where a BAD annotation dropped it) so callers can apply
+    # Peak-to-peak is kept per window (NaN where a BAD annotation or NaN/Inf data dropped it) so callers can apply
     # the amplitude rejection themselves; features are computed for every window that survived annotations.
+    data = epochs.get_data()
+    finite = np.isfinite(data).all(axis=(1, 2))
+    if not finite.all():
+        epochs.drop(np.flatnonzero(~finite), reason="NON_FINITE", verbose=False)
+        data = data[finite]
     ptp = np.full(n_total, np.nan)
-    ptp[epochs.selection] = np.ptp(epochs.get_data(), axis=-1).max(axis=1)
+    ptp[epochs.selection] = np.ptp(data, axis=-1).max(axis=1)
     return epochs, centers, ptp
 
 

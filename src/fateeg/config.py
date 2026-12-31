@@ -34,6 +34,8 @@ class FatigueConfig:
     reject_ptp_v: float = DEFAULTS["reject_ptp_v"]
     warn_highpass_below_hz: float = DEFAULTS["warn_highpass_below_hz"]
     warn_lowpass_above_hz: float = DEFAULTS["warn_lowpass_above_hz"]
+    warn_sfreq_below_hz: float = DEFAULTS["warn_sfreq_below_hz"]
+    warn_duration_below_s: float = DEFAULTS["warn_duration_below_s"]
     roi: tuple = DEFAULTS["roi"]
     baseline_percentile: float = DEFAULTS["baseline_percentile"]
     smooth_windows: int = DEFAULTS["smooth_windows"]

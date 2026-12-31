@@ -31,3 +31,11 @@ def test_window_length_and_picks():
     assert epochs.ch_names == ["Pz", "Oz"]
     assert epochs.get_data().shape[-1] == int(cfg.window_s * raw.info["sfreq"])
     assert len(centers) == 11
+
+
+def test_non_finite_windows_are_skipped():
+    raw = simulate_session(duration_min=2, onset_min=None, seed=1)
+    raw._data[raw.ch_names.index("Oz"), int(32 * raw.info["sfreq"])] = np.inf
+    epochs, centers, ptp = make_windows(raw, raw.ch_names, FatigueConfig())
+    assert np.isfinite(epochs.get_data()).all()
+    assert np.isnan(ptp[np.abs(centers - 32) < 5]).all() and np.isfinite(ptp[np.abs(centers - 32) >= 5]).all()
