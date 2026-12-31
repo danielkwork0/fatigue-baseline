@@ -36,7 +36,7 @@ def main(argv=None):
     parser.add_argument("--step", type=float, help="window step in s")
     parser.add_argument("--baseline-percentile", type=float, help="share of the session the baseline must cover")
     parser.add_argument("--roi", help="comma-separated channel names")
-    parser.add_argument("--fixed-bands", action="store_true", help="use 4–8 / 8–13 / 13–30 Hz instead of bands around each recording's alpha peak")
+    parser.add_argument("--fixed-bands", action="store_true", help="use 4–8 / 8–12 / 12–30 Hz instead of bands around each recording's alpha peak")
     parser.add_argument("--no-report", action="store_true", help="skip per-recording QC HTML reports")
     parser.add_argument("--no-open", action="store_true", help="don't open the dashboard in the browser")
     args = parser.parse_args(argv)

@@ -111,4 +111,4 @@ def test_bands_follow_individual_alpha(alpha_freq):
 def test_fixed_bands_when_disabled():
     _, profile, _ = estimate_personal_fatigue(simulate_session(onset_min=30, seed=1), FatigueConfig(individual_alpha=False))
     assert profile["individual_alpha_frequency_hz"] is None
-    assert profile["bands"]["alpha"] == [8.0, 13.0]
+    assert profile["bands"]["alpha"] == [8.0, 12.0]

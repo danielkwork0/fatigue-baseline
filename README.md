@@ -128,7 +128,7 @@ Each recording adds about 0.8 MB per 50 minutes (a 100 Hz single-channel trace f
 
 1. **Input check.** No signal is modified (see *Input contract*). Picks the parieto-occipital ROI, `bads` excluded, and warns about input that looks uncleaned.
 2. **Windows.** 10 s, 5 s step. Windows overlapping an existing `BAD_*` annotation are skipped; windows over 150 µV peak-to-peak are excluded from scoring.
-3. **Individual bands.** The individual alpha frequency (IAF) is the strongest `specparam` peak in 7–14 Hz, read from the alert baseline of a first pass with standard bands, since alpha slows as people tire. α = IAF ± 2 Hz, θ = the 4 Hz below, β = α's upper edge to 30 Hz. With no alpha peak the standard 4–8 / 8–13 / 13–30 Hz are used.
+3. **Individual bands.** The individual alpha frequency (IAF) is the strongest `specparam` peak in 7–14 Hz, read from the alert baseline of a first pass with standard bands, since alpha slows as people tire. α = IAF ± 2 Hz, θ = the 4 Hz below, β = α's upper edge to 30 Hz. With no alpha peak the standard 4–8 / 8–12 / 12–30 Hz are used.
 4. **Index.** `log((θ+α)/β)` per window from a Welch PSD.
 5. **Segments.** PELT change points (`ruptures`) split the session into stationary parts.
 6. **Baseline.** The lowest-index segments covering ≥ 20 % of the session; median + MAD. Whole segments rather than the lowest-ranked windows: the bottom tail of one noisy distribution has a truncated MAD, which inflates z and flags fatigue-free sessions.
