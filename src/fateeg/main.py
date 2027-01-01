@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from .recordings import find_recordings, read_recording
-from .config import FatigueConfig, load_profile
+from .params import FatigueParams
 from .export import dashboard as html_dashboard, files
 from .export.mne import add_fatigue_metadata, make_annotations
 from .pipeline.runner import run_pipeline
@@ -39,14 +39,14 @@ class RecordingResult:
         a = self.annotations
         return pd.DataFrame({"onset": a.onset - self.annotation_offset, "duration": a.duration, "trial_type": a.description})
 
-    def add_metadata(self, epochs, raw):
+    def add_fatigue_metadata(self, epochs, raw):
         return add_fatigue_metadata(epochs, self.trajectory, raw)
 
 
 class Results:
-    def __init__(self, recordings, config, source=None, selection=None):
+    def __init__(self, recordings, params, source=None, selection=None):
         self.recordings = list(recordings)
-        self.config = config
+        self.params = params
         self.source = Path(source) if source is not None else None
         self.selection = selection or {}
 
@@ -104,13 +104,13 @@ class Results:
 
 
 def estimate_personal_fatigue(raw, cfg=None):
-    cfg = cfg or FatigueConfig()
+    cfg = cfg or FatigueParams()
     _, trajectory, profile = run_pipeline(raw, cfg)
     return trajectory, profile, make_annotations(trajectory, raw, cfg)
 
 
 def analyze(raw, name="recording", cfg=None, subject=None):
-    cfg = cfg or FatigueConfig()
+    cfg = cfg or FatigueParams()
     roi, trajectory, profile = run_pipeline(raw, cfg)
     annotations = make_annotations(trajectory, raw, cfg)
     trace, channel = html_dashboard.trace(raw, roi)
@@ -136,8 +136,8 @@ def _inputs(source, basename, subjects):
         yield name, None, lambda r=raw: r
 
 
-def run(source, basename=None, subjects=None, config=None, verbose=True):
-    cfg = config or FatigueConfig()
+def run(source, basename=None, subjects=None, verbose=True, **params):
+    cfg = FatigueParams(**params)
     items = list(_inputs(source, basename, subjects))
     results = []
     for n, (rec_id, subject, load) in enumerate(items, 1):
@@ -156,11 +156,3 @@ def run(source, basename=None, subjects=None, config=None, verbose=True):
     selection = {"basename": basename, "subjects": subjects}
     return Results(results, cfg, source if isinstance(source, (str, Path)) else None, selection)
 
-
-def run_experiment(profile, report=True, open_browser=True, verbose=True):
-    if not isinstance(profile, dict):
-        profile = load_profile(profile)
-    results = run(profile["input"], profile.get("basename"), profile.get("subjects"), profile["params"], verbose)
-    out = results.save(profile.get("output"), report=report)
-    path = results.dashboard(out / "dashboard.html", open_browser=open_browser) if len(results.failed) < len(results) else None
-    return results, out, path

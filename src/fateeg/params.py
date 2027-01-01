@@ -1,4 +1,4 @@
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 import yaml
@@ -15,19 +15,11 @@ def _tuples(value):
     return value
 
 
-def _lists(value):
-    if isinstance(value, tuple):
-        return [_lists(v) for v in value]
-    if isinstance(value, dict):
-        return {k: _lists(v) for k, v in value.items()}
-    return value
-
-
 DEFAULTS = _tuples(yaml.safe_load(DEFAULTS_PATH.read_text()))
 
 
 @dataclass
-class FatigueConfig:
+class FatigueParams:
     window_s: float = DEFAULTS["window_s"]
     step_s: float = DEFAULTS["step_s"]
     welch_seg_s: float = DEFAULTS["welch_seg_s"]
@@ -51,11 +43,14 @@ class FatigueConfig:
     alpha_half_width: float = DEFAULTS["alpha_half_width"]
     bands: dict = field(default_factory=lambda: dict(DEFAULTS["bands"]))
 
-    def to_dict(self):
-        return _lists(asdict(self))
+    def __post_init__(self):
+        # A single roi string is one channel, not its characters; a partial `bands` keeps the other defaults.
+        for f in fields(self):
+            value = getattr(self, f.name)
+            if f.type in (float, int):
+                value = f.type(value)
+            elif f.type is tuple:
+                value = (value,) if isinstance(value, str) else tuple(value)
+            setattr(self, f.name, value)
+        self.bands = {**DEFAULTS["bands"], **_tuples(self.bands)}
 
-
-def load_profile(path=None):
-    profile = (yaml.safe_load(Path(path).read_text()) or {}) if path is not None else {}
-    profile["params"] = replace(FatigueConfig(), **_tuples(profile.get("params") or {}))
-    return profile

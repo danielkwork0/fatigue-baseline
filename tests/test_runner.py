@@ -4,7 +4,9 @@ import mne
 import numpy as np
 import pytest
 
-from fateeg import FatigueConfig, add_fatigue_metadata, estimate_personal_fatigue
+from fateeg.export.mne import add_fatigue_metadata
+from fateeg.main import estimate_personal_fatigue
+from fateeg.params import FatigueParams
 from fateeg.simulate import simulate_session
 
 ONSET_TOLERANCE_S = 90
@@ -109,6 +111,6 @@ def test_bands_follow_individual_alpha(alpha_freq):
 
 
 def test_fixed_bands_when_disabled():
-    _, profile, _ = estimate_personal_fatigue(simulate_session(onset_min=30, seed=1), FatigueConfig(individual_alpha=False))
+    _, profile, _ = estimate_personal_fatigue(simulate_session(onset_min=30, seed=1), FatigueParams(individual_alpha=False))
     assert profile["individual_alpha_frequency_hz"] is None
     assert profile["bands"]["alpha"] == [8.0, 12.0]

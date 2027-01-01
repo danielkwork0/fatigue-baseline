@@ -7,10 +7,14 @@ from pathlib import Path
 import mne
 import numpy as np
 
+from . import files
+
 DASHBOARD_SRC = Path(__file__).parent.parent / "dashboard"
 TRACE_SFREQ = 100
 TRACE_PREFERRED = ("Pz", "POz", "Oz", "P3", "P4")
 TRACE_UV_PER_UNIT = 0.05
+# Flags the browser sets itself from its sliders when it builds the rerun command.
+BROWSER_FLAGS = {"--z-threshold", "--reject-uv", "--baseline-percentile", "--min-segment", "--penalty-scale", "--smooth"}
 # Closing-tag-safe JSON for a <script> block; the payload carries user-provided file names.
 SCRIPT_ESCAPES = {"<": "\\u003c", ">": "\\u003e", "&": "\\u0026", " ": "\\u2028", " ": "\\u2029"}
 
@@ -53,7 +57,7 @@ def _dataset_name(source):
 
 
 def write_dashboard(results, path):
-    c = asdict(results.config)
+    c = asdict(results.params)
     payload = {
         "dataset": _dataset_name(results.source),
         "version": version("fateeg"),
@@ -61,7 +65,7 @@ def write_dashboard(results, path):
         "config": {"windowS": c["window_s"], "rejectUv": c["reject_ptp_v"] * 1e6, "smoothWindows": c["smooth_windows"], "minSegmentS": c["min_segment_s"],
                    "penaltyScale": c["penalty_scale"], "baselinePercentile": c["baseline_percentile"],
                    "slopeAlpha": c["slope_alpha"], "zThreshold": c["z_threshold"]},
-        "run": {"input": str(results.source.resolve()) if results.source else None, **results.selection, "params": results.config.to_dict()},
+        "command": files.command(results, skip=BROWSER_FLAGS),
         "subjects": [_entry(r) for r in results if r.ok],
         "failed": [{"id": r.id, "error": r.error} for r in results if not r.ok],
     }

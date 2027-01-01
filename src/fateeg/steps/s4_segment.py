@@ -1,7 +1,7 @@
 import numpy as np
 import ruptures as rpt
 
-from ..config import MAD_TO_SD
+from ..params import MAD_TO_SD
 
 
 def detect_change_points(x, cfg):

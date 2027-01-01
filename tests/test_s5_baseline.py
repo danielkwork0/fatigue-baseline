@@ -1,13 +1,13 @@
 import numpy as np
 
-from fateeg import FatigueConfig
+from fateeg.params import FatigueParams
 from fateeg.steps.s5_baseline import personalized_z, robust_baseline, select_alert_segments
 
 
 def test_picks_lowest_segments_until_coverage():
     log_index = np.r_[np.full(10, 2.0), np.full(10, 0.0), np.full(80, 1.0)]
     segment = np.repeat([0, 1, 2], [10, 10, 80])
-    chosen = select_alert_segments(log_index, segment, FatigueConfig(baseline_percentile=20))
+    chosen = select_alert_segments(log_index, segment, FatigueParams(baseline_percentile=20))
     assert chosen.sum() == 90 and not chosen[:10].any()
 
 

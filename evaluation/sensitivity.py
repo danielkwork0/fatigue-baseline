@@ -1,12 +1,12 @@
 import argparse
 import warnings
-from dataclasses import replace
 
 import pandas as pd
 
 import fateeg as fb
 from evaluate_sim import evaluate, load_ground_truth, recording_id, summarize
 from make_sim_dataset import SIM_BASENAME, SIM_ROOT
+from fateeg.params import FatigueParams
 from fateeg.recordings import find_recordings, read_recording
 
 # One parameter changed at a time; everything else stays at the defaults.
@@ -26,8 +26,8 @@ def load_raws():
     return raws
 
 
-def score(raws, truth, cfg):
-    results = fb.run(raws, config=cfg, verbose=False)
+def score(raws, truth, params):
+    results = fb.run(raws, verbose=False, **params)
     rows = [evaluate(row, results[recording_id(row)].profile, results[recording_id(row)].trajectory) for _, row in truth.iterrows()]
     return summarize(pd.DataFrame(rows))
 
@@ -39,14 +39,14 @@ def main():
 
     warnings.simplefilter("ignore")
     raws, truth = load_raws(), load_ground_truth()
-    default = fb.FatigueConfig()
+    default = FatigueParams()
     for name in args.param:
         rows = []
         for value in VARIATIONS[name]:
             overrides = {name: value}
             if name == "window_s":
                 overrides["step_s"] = value / 2
-            rows.append({name: value, "default": value == getattr(default, name), **score(raws, truth, replace(default, **overrides))})
+            rows.append({name: value, "default": value == getattr(default, name), **score(raws, truth, overrides)})
         print(pd.DataFrame(rows).to_string(index=False))
         print()
 

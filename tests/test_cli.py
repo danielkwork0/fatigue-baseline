@@ -1,7 +1,6 @@
 import json
 import re
-
-import yaml
+import shlex
 import shutil
 import subprocess
 
@@ -123,15 +122,15 @@ def test_dashboard_params_match_python_rerun(data_root, dashboard, tmp_path):
       console.log(JSON.stringify(c.subjects.map(s => ({{ id: s.id, state: analyzeSubject(s, {{ ...c.config, stepS: c.stepS, minSegmentS: 120, baselinePercentile: 30 }}).state }}))));
     """
     out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
-    rerun = fb.run(data_root, BASENAME, config=fb.FatigueConfig(min_segment_s=120, baseline_percentile=30), verbose=False)
+    rerun = fb.run(data_root, BASENAME, min_segment_s=120, baseline_percentile=30, verbose=False)
     for r in out:
         agree = (rerun[r["id"]].trajectory["fatigue_state"].to_numpy() == r["state"]).mean()
         assert agree > 0.98, f"{r['id']}: JS and Python rerun agree on only {agree:.1%} of windows"
 
 
-def test_dashboard_carries_run_profile(results, dashboard):
-    run = _payload(dashboard)["run"]
-    assert run["basename"] == BASENAME and run["params"] == results.config.to_dict()
+def test_dashboard_carries_rerun_command(data_root, dashboard):
+    command = _payload(dashboard)["command"]
+    assert command == f"fateeg {data_root.resolve()} -b '{BASENAME}'"
 
 
 def test_cli(data_root, tmp_path):
@@ -142,15 +141,15 @@ def test_cli(data_root, tmp_path):
         main([str(tmp_path / "empty"), "-b", BASENAME, "--no-open"])
 
 
-def test_cli_config_file_and_overrides(data_root, tmp_path):
-    config = tmp_path / "run.yaml"
-    config.write_text(yaml.safe_dump({"input": str(data_root), "basename": BASENAME, "output": str(tmp_path / "o"), "subjects": ["02"],
-                                      "params": {"z_threshold": 3.0, "smooth_windows": 5}}))
-    main(["-c", str(config), "--baseline-percentile", "25", "--no-report", "--no-open"])
-    saved = fb.load_profile(tmp_path / "o" / "config.yaml")
-    p = saved["params"]
-    assert (p.z_threshold, p.smooth_windows, p.baseline_percentile, saved["subjects"]) == (3.0, 5, 25.0, ["02"])
-    assert list(pd.read_csv(tmp_path / "o" / "summary.tsv", sep="\t")["subject"]) == [2]
+def test_cli_flags_and_saved_command(data_root, tmp_path):
+    out = tmp_path / "o"
+    main([str(data_root), "-b", BASENAME, "-o", str(out), "--subject", "02", "--z-threshold", "3", "--smooth", "5",
+          "--baseline-percentile", "25", "--no-report", "--no-open"])
+    command = (out / "command.txt").read_text().strip()
+    assert command == f"fateeg {data_root.resolve()} -b '{BASENAME}' --subject 02 --z-threshold 3 --baseline-percentile 25 --smooth 5"
+    rerun = tmp_path / "rerun"
+    main([*shlex.split(command)[1:], "-o", str(rerun), "--no-report", "--no-open"])
+    assert (rerun / "summary.tsv").read_text() == (out / "summary.tsv").read_text()
 
 
 def test_default_output_is_primary_data(data_root, tmp_path, monkeypatch):

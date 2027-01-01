@@ -2,7 +2,6 @@ window_s: 10.0
 step_s: 5.0
 welch_seg_s: 2.0
 reject_ptp_v: 150.0e-6
-# Input checks (step 1): the pipeline doesn't filter, so it warns when the input looks unfiltered.
 warn_highpass_below_hz: 0.5
 warn_lowpass_above_hz: 45.0
 warn_sfreq_below_hz: 100.0
@@ -18,7 +17,6 @@ max_n_peaks: 4
 slope_alpha: 0.05
 individual_alpha: true
 iaf_search_range: [7.0, 14.0]
-# Widths around the individual alpha frequency (IAF); at IAF = 10 Hz they give 4–8 / 8–12 / 12–30 Hz.
 theta_width: 4.0
 alpha_half_width: 2.0
 bands:

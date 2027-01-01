@@ -1,13 +1,13 @@
 import numpy as np
 
-from fateeg import FatigueConfig
+from fateeg.params import FatigueParams
 from fateeg.steps.s6_classify import classify_segments, fatigue_episodes
 
 
 def test_warmup_only_before_first_alert_segment():
     z = np.repeat([5.0, 0.0, 5.0, 0.0, 5.0], 10)
     segment = np.repeat(np.arange(5), 10)
-    state = classify_segments(z, segment, FatigueConfig())
+    state = classify_segments(z, segment, FatigueParams())
     assert [state[i * 10] for i in range(5)] == ["warmup", "alert", "fatigued", "alert", "fatigued"]
 
 

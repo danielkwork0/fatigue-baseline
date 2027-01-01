@@ -1,9 +1,11 @@
 import json
+import shlex
+from dataclasses import fields
 from pathlib import Path
 
 import numpy as np
-import yaml
 
+from ..params import FatigueParams
 from .report import build_report
 
 SUMMARY_FIELDS = ["individual_alpha_frequency_hz", "valid_epochs_percentage", "baseline_n_windows", "n_fatigue_episodes", "fatigue_onset_s",
@@ -24,15 +26,49 @@ def summary_row(rec):
     return row
 
 
+def _flags(params):
+    yield "--z-threshold", params.z_threshold
+    yield "--reject-uv", round(params.reject_ptp_v * 1e6, 6)
+    yield "--window", params.window_s
+    yield "--step", params.step_s
+    yield "--baseline-percentile", params.baseline_percentile
+    yield "--min-segment", params.min_segment_s
+    yield "--penalty-scale", params.penalty_scale
+    yield "--smooth", params.smooth_windows
+    yield "--roi", ",".join(params.roi)
+
+
+FLAG_PARAMS = {"z_threshold", "reject_ptp_v", "window_s", "step_s", "baseline_percentile", "min_segment_s", "penalty_scale",
+               "smooth_windows", "roi", "individual_alpha"}
+
+
+def command(results, skip=()):
+    # The shell command that reproduces this run; Python-only parameters are listed after it since no flag can set them.
+    if results.source is None:
+        return None
+    parts = ["fateeg", str(results.source.resolve()), "-b", results.selection["basename"]]
+    if results.selection.get("subjects"):
+        parts += ["--subject", *results.selection["subjects"]]
+    default = dict(_flags(FatigueParams()))
+    for flag, value in _flags(results.params):
+        if flag not in skip and value != default[flag]:
+            parts += [flag, f"{value:g}" if isinstance(value, float) else str(value)]
+    if not results.params.individual_alpha:
+        parts.append("--fixed-bands")
+    line = shlex.join(parts)
+    python_only = [f"{f.name}={getattr(results.params, f.name)!r}" for f in fields(FatigueParams)
+                   if f.name not in FLAG_PARAMS and getattr(results.params, f.name) != getattr(FatigueParams(), f.name)]
+    return line + (f"\n# also set in Python, no flag: {', '.join(python_only)}" if python_only else "")
+
+
 def save(results, out, report=True):
     out.mkdir(parents=True, exist_ok=True)
-    # A complete run profile, so `fateeg -c <out>/config.yaml` reproduces these outputs.
-    profile = {"input": str(results.source) if results.source else None, "output": str(out),
-               **results.selection, "params": results.config.to_dict()}
-    (out / "config.yaml").write_text(yaml.safe_dump(profile, sort_keys=False))
+    cmd = command(results)
+    if cmd:
+        (out / "command.txt").write_text(cmd + "\n")
     for rec in results:
         if rec.ok:
-            _write_recording(out, rec, results.config, report)
+            _write_recording(out, rec, results.params, report)
     results.summary.to_csv(out / "summary.tsv", sep="\t", na_rep="n/a")
 
 

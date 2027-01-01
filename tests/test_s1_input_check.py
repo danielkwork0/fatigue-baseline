@@ -4,7 +4,7 @@ import mne
 import numpy as np
 import pytest
 
-from fateeg import FatigueConfig
+from fateeg.params import FatigueParams
 from fateeg.simulate import simulate_session
 from fateeg.steps.s1_input_check import check_input
 
@@ -12,7 +12,7 @@ from fateeg.steps.s1_input_check import check_input
 def _check(raw, cfg=None):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        roi, problems = check_input(raw, cfg or FatigueConfig(warn_duration_below_s=0))
+        roi, problems = check_input(raw, cfg or FatigueParams(warn_duration_below_s=0))
     assert [str(w.message) for w in caught] == problems
     return roi, problems
 
@@ -57,7 +57,7 @@ def test_warns_on_eog_channels():
 def test_falls_back_to_all_good_eeg_without_roi():
     raw = simulate_session(duration_min=1, onset_min=None, seed=1)
     raw.info["bads"] = ["Fz"]
-    roi, problems = _check(raw, FatigueConfig(roi=("X1",)))
+    roi, problems = _check(raw, FatigueParams(roi=("X1",)))
     assert roi == [ch for ch in raw.ch_names if ch != "Fz"]
     assert any("none of the ROI channels" in p for p in problems)
 
@@ -87,6 +87,6 @@ def test_warns_on_clipping():
 
 def test_warns_on_low_sfreq_and_short_recording():
     raw = simulate_session(duration_min=1, onset_min=None, seed=1).resample(80, verbose=False)
-    _, problems = _check(raw, FatigueConfig(warn_duration_below_s=600))
+    _, problems = _check(raw, FatigueParams(warn_duration_below_s=600))
     assert any("sampling rate is 80 Hz" in p for p in problems)
     assert any("recording is 1.0 min" in p for p in problems)

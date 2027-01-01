@@ -277,11 +277,11 @@ const fmtNum = (v, d) => v == null || !Number.isFinite(v) ? "—" : v.toFixed(d)
 const analyze = subj => analyzeSubject(subj, { ...COHORT.config, ...state.params, stepS: COHORT.stepS, zThreshold: state.z });
 // Steps 4–7 only: everything that changes the spectra themselves (windows, ROI, bands, 1/f range) needs a Python rerun.
 const PARAMS = [
-  { key: "baselinePercentile", py: "baseline_percentile", label: "Baseline covers", unit: "%", min: 5, max: 50, step: 1 },
-  { key: "minSegmentS", py: "min_segment_s", label: "Min. segment", unit: "s", min: 20, max: 300, step: 10 },
-  { key: "penaltyScale", py: "penalty_scale", label: "Change-point penalty", unit: "×", min: 0.5, max: 10, step: 0.5 },
-  { key: "smoothWindows", py: "smooth_windows", label: "Score smoothing", unit: "win", min: 1, max: 21, step: 2 },
-  { key: "rejectUv", py: "reject_ptp_v", label: "Reject above", unit: "µV", min: 50, max: 400, step: 10, toPy: v => v * 1e-6 },
+  { key: "baselinePercentile", flag: "--baseline-percentile", label: "Baseline covers", unit: "%", min: 5, max: 50, step: 1 },
+  { key: "minSegmentS", flag: "--min-segment", label: "Min. segment", unit: "s", min: 20, max: 300, step: 10 },
+  { key: "penaltyScale", flag: "--penalty-scale", label: "Change-point penalty", unit: "×", min: 0.5, max: 10, step: 0.5 },
+  { key: "smoothWindows", flag: "--smooth", label: "Score smoothing", unit: "win", min: 1, max: 21, step: 2 },
+  { key: "rejectUv", flag: "--reject-uv", label: "Reject above", unit: "µV", min: 50, max: 400, step: 10 },
 ];
 
 const traceCache = {};
@@ -695,7 +695,7 @@ function drawParams() {
     const out = el("b", { text: `${state.params[p.key]} ${p.unit}` }, pop);
     input.addEventListener("input", e => { state.params[p.key] = Number(e.target.value); out.textContent = `${state.params[p.key]} ${p.unit}`; render(); });
   }
-  el("div", { class: "note", text: "Recomputed live, like the threshold. Saved files keep the run's values: download the config and rerun with fateeg -c to export." }, pop);
+  el("div", { class: "note", text: "Recomputed live, like the threshold. Saved files keep the run's values: copy the command and run it to export." }, pop);
   const actions = el("div", { class: "actions" }, pop);
   el("button", { id: "params-reset", text: "Reset to run" }, actions).addEventListener("click", () => {
     state.z = COHORT.config.zThreshold;
@@ -703,20 +703,19 @@ function drawParams() {
     drawParams();
     render();
   });
-  el("button", { id: "params-export", text: "Download config.yaml" }, actions).addEventListener("click", exportConfig);
+  if (COHORT.command) el("button", { id: "params-export", text: "Copy command" }, actions).addEventListener("click", copyCommand);
 }
 
-function exportConfig() {
-  // The run's full profile with the browser values swapped in, so `fateeg -c config.yaml` reproduces what is on screen.
-  const run = COHORT.run;
-  const params = { ...run.params, z_threshold: state.z };
-  for (const p of PARAMS) params[p.py] = p.toPy ? +p.toPy(state.params[p.key]).toPrecision(6) : state.params[p.key];
-  const y = v => v == null ? "null" : Array.isArray(v) ? `[${v.map(y).join(", ")}]` : typeof v === "object" ? JSON.stringify(v) : typeof v === "string" ? JSON.stringify(v) : String(v);
-  const lines = ["# Exported from the dashboard. Run with: fateeg -c config.yaml", ...["input", "basename", "subjects"].map(k => `${k}: ${y(run[k])}`), "params:",
-    ...Object.entries(params).map(([k, v]) => `  ${k}: ${y(v)}`)];
-  const a = el("a", { href: URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/yaml" })), download: "config.yaml" });
-  a.click();
-  URL.revokeObjectURL(a.href);
+function rerunCommand() {
+  // The run's own command with the slider values appended, so running it reproduces what is on screen.
+  const [line, ...rest] = COHORT.command.split("\n");
+  const flags = [["--z-threshold", state.z], ...PARAMS.map(p => [p.flag, state.params[p.key]])].map(([f, v]) => `${f} ${+v.toPrecision(6)}`);
+  return [`${line} ${flags.join(" ")}`, ...rest].join("\n");
+}
+
+function copyCommand() {
+  const button = $("params-export");
+  navigator.clipboard.writeText(rerunCommand()).then(() => { button.textContent = "Copied"; setTimeout(() => { button.textContent = "Copy command"; }, 1500); });
 }
 
 function render() {

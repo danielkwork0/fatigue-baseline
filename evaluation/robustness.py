@@ -8,6 +8,7 @@ from scipy.stats import binomtest, mannwhitneyu
 import fateeg as fb
 from evaluate_sim import evaluate, recording_id, summarize
 from make_sim_dataset import RECORDINGS, ground_truth_row, simulate
+from fateeg.params import FatigueParams
 
 EFFECTS = [1.0, 0.5, 0.25, 0.1, 0.05, 0.02]
 N_NULL = 30
@@ -43,7 +44,7 @@ def null_seeds(n):
     recs = [dict(subject=str(900 + i), session=None, duration_min=40, sfreq=250, onset_min=None, seed=NULL_SEED0 + i,
                  note="null seed") for i in range(n)]
     _, results = run(recs)
-    alpha = fb.FatigueConfig().slope_alpha
+    alpha = FatigueParams().slope_alpha
     table = pd.DataFrame([{"false_episode": r.profile["n_fatigue_episodes"] > 0,
                            "slope_pass": bool(r.profile["slope_check_passed"]),
                            "slope_pass_all_windows": all_windows_p(r.trajectory) < alpha} for r in results])

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from fateeg import FatigueConfig
+from fateeg.params import FatigueParams
 from fateeg.steps.s3_features import band_power, fatigue_index, individual_bands
 
 
@@ -11,7 +11,7 @@ def test_band_power_of_flat_spectrum_is_width():
 
 
 def test_individual_bands_around_iaf():
-    bands = individual_bands(10.0, FatigueConfig())
+    bands = individual_bands(10.0, FatigueParams())
     assert bands == {"theta": (4.0, 8.0), "alpha": (8.0, 12.0), "beta": (12.0, 30.0)}
 
 

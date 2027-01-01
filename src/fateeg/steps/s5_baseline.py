@@ -1,7 +1,7 @@
 import numpy as np
 from scipy.stats import median_abs_deviation
 
-from ..config import MAD_TO_SD
+from ..params import MAD_TO_SD
 
 
 def select_alert_segments(log_index, segment, cfg):
